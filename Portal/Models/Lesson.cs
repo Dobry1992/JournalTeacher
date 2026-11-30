@@ -14,6 +14,7 @@ namespace Portal.Models
         public string Signature { get; set; }
         public int FlagF { get; set; }
         public int SubjectID { get; set; }
+        public int SubgroupID { get; set; }
         public int ThemeID { get; set; }
         public Theme Theme { get; set; }
         public int TypeOfExerciseID { get; set; }

@@ -29,6 +29,20 @@ namespace Portal
             _shortNameParser = shortNameParser;
         }
 
+        // «Индекс подгруппы» для поля Lessons.SubgroupID: минимальный SubgroupLinkID
+        // этой подгруппы для данной группы+предмета. 0 = занятие для всей группы.
+        private async Task<int> ResolveSubgroupIndexAsync(int groupID, int subjectID, string subgroup)
+        {
+            if (string.IsNullOrEmpty(subgroup))
+                return 0;
+
+            return await _context.SubgroupLinks
+                .Where(sl => sl.GroupID == groupID && sl.SubjectID == subjectID && sl.Name == subgroup)
+                .OrderBy(sl => sl.SubgroupLinkID)
+                .Select(sl => sl.SubgroupLinkID)
+                .FirstOrDefaultAsync();
+        }
+
         [Authorize(Roles = "SuperAdmin, ANB-UMCH")]
         public async Task<IActionResult> Index(DateTime date_1, DateTime date_2, int groupId, int subjectId, string teacher)
         {
@@ -224,6 +238,7 @@ namespace Portal
                         lessonF.GroupID = GroupID;
                         if (!User.IsInRole("ICDA-writer") && !User.IsInRole("K-8Writer"))
                             lessonF.Signature = teacher;
+                        lessonF.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
                         _context.Lessons.Add(lessonF);
                         await _context.SaveChangesAsync();
                         lessonF.FlagF = lessonF.LessonID;
@@ -240,6 +255,7 @@ namespace Portal
                             TypeOfExerciseID = typeFinal.TypeOfExerciseID,
                             Signature = (!User.IsInRole("ICDA-writer") && !User.IsInRole("K-8Writer")) ? teacher : lessonF.Signature
                         };
+                        finalLesson.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
                         _context.Lessons.Add(finalLesson);
                         await _context.SaveChangesAsync();
 
@@ -347,6 +363,7 @@ namespace Portal
             lessonF.SubjectID = SubjectID;
             lessonF.GroupID = GroupID;
             lessonF.Signature = teacher;
+            lessonF.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
             _context.Lessons.Add(lessonF);
             await _context.SaveChangesAsync();
             lessonF.FlagF = lessonF.LessonID;
@@ -363,6 +380,7 @@ namespace Portal
                 TypeOfExerciseID = typeFinal.TypeOfExerciseID,
                 Signature = teacher
             };
+            lessonFinal.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
             _context.Lessons.Add(lessonFinal);
             await _context.SaveChangesAsync();
 
@@ -652,6 +670,7 @@ namespace Portal
                         lessonF.GroupID = GroupID;
                         if (!User.IsInRole("ICDA-writer") && !User.IsInRole("K-8Writer"))
                             lessonF.Signature = teacher;
+                        lessonF.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
                         _context.Lessons.Add(lessonF);
                         await _context.SaveChangesAsync();
                         lessonF.FlagF = lessonF.LessonID;
@@ -668,6 +687,7 @@ namespace Portal
                             TypeOfExerciseID = typeFinal.TypeOfExerciseID,
                             Signature = (!User.IsInRole("ICDA-writer") && !User.IsInRole("K-8Writer")) ? teacher : lessonF.Signature
                         };
+                        finalLesson.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
                         _context.Lessons.Add(finalLesson);
                         await _context.SaveChangesAsync();
 
@@ -776,6 +796,7 @@ namespace Portal
             lessonF.GroupID = GroupID;
             if (!User.IsInRole("ICDA-writer") && !User.IsInRole("K-8Writer"))
                 lessonF.Signature = teacher;
+            lessonF.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
             _context.Lessons.Add(lessonF);
             await _context.SaveChangesAsync();
             lessonF.FlagF = lessonF.LessonID;
@@ -792,6 +813,7 @@ namespace Portal
                 TypeOfExerciseID = typeFinal.TypeOfExerciseID,
                 Signature = (!User.IsInRole("ICDA-writer") && !User.IsInRole("K-8Writer")) ? teacher : lessonF.Signature
             };
+            lessonFinal.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
             _context.Lessons.Add(lessonFinal);
             await _context.SaveChangesAsync();
 
@@ -1059,6 +1081,7 @@ namespace Portal
                 }
             }
 
+            lesson.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
             _context.Add(lesson);
             await _context.SaveChangesAsync();
 
@@ -1216,6 +1239,7 @@ namespace Portal
                 lesson.Signature = teacher;
             }
 
+            lesson.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
             _context.Add(lesson);
             await _context.SaveChangesAsync();
 
@@ -1310,6 +1334,7 @@ namespace Portal
                 lessonK.Signature = teacher;
             }
 
+            lessonK.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
             _context.Add(lessonK);
             await _context.SaveChangesAsync();
 
@@ -1399,6 +1424,7 @@ namespace Portal
             lessonK.GroupID = GroupID;
             lessonK.Signature = teacher;
 
+            lessonK.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
             _context.Add(lessonK);
             await _context.SaveChangesAsync();
 
@@ -1850,7 +1876,7 @@ namespace Portal
                                                 {
                                                     if (exam != 1 || exam != 2 || exam != 3)
                                                     {
-                                                        var value = avarage * 0.6 + exam * 0.4;
+                                                        var value = avarage * 0.5 + exam * 0.5;
                                                         ioExamMark.Value = Math.Round(value, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
 
                                                         _context.Marks.Update(ioExamMark);
@@ -2027,7 +2053,7 @@ namespace Portal
                 }
                 else if (markIA != null && double.TryParse(markIA.Value, out double examScore) && markIO != null)
                 {
-                    double finalValue = average * 0.6 + examScore * 0.4;
+                    double finalValue = average * 0.5 + examScore * 0.5;
                     markIO.Value = Math.Round(finalValue, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
                     _context.Marks.Update(markIO);
                 }
@@ -2158,6 +2184,7 @@ namespace Portal
             lesson.FlagF = 0;
             lesson.Signature = teacher;
 
+            lesson.SubgroupID = await ResolveSubgroupIndexAsync(GroupID, SubjectID, subgroup);
             _context.Add(lesson);
             await _context.SaveChangesAsync();
 

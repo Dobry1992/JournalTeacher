@@ -286,7 +286,7 @@ namespace Portal.Controllers
                             else if (TryParseMarkValue(mark.Value, out double num))
                             {
                                 double average = simpleDoubleMarks.Any() ? simpleDoubleMarks.Average() : 0;
-                                double finalValue = average * 0.6 + num * 0.4;
+                                double finalValue = average * 0.5 + num * 0.5;
                                 markIOExam.Value = Math.Round(finalValue, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
                                 markIOExam.ChangeCounter = 3;
                             }
@@ -362,7 +362,7 @@ namespace Portal.Controllers
                                 else if (TryParseMarkValue(markIA.Value, out double num) && doubleMarks.Any())
                                 {
                                     double average = doubleMarks.Average();
-                                    double finalValue = average * 0.6 + num * 0.4;
+                                    double finalValue = average * 0.5 + num * 0.5;
                                     markIO.Value = Math.Round(finalValue, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
                                     updatedIO = true;
                                 }
@@ -409,7 +409,7 @@ namespace Portal.Controllers
                                 else if (double.TryParse(markIA.Value, out double number))
                                 {
                                     double average = doubleMarks.Any() ? doubleMarks.Average() : 0;
-                                    double finalValue = average * 0.6 + number * 0.4;
+                                    double finalValue = average * 0.5 + number * 0.5;
                                     markIO.Value = Math.Round(finalValue, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
                                 }
                             }
@@ -633,7 +633,7 @@ namespace Portal.Controllers
                             else if (TryParseMarkValue(mark.Value, out double num))
                             {
                                 double average = simpleDoubleMarks.Any() ? simpleDoubleMarks.Average() : 0;
-                                double finalValue = average * 0.6 + num * 0.4;
+                                double finalValue = average * 0.5 + num * 0.5;
                                 markIOExam.Value = Math.Round(finalValue, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
                                 markIOExam.ChangeCounter = 3;
                             }
@@ -674,7 +674,7 @@ namespace Portal.Controllers
                                         {
                                             if (exam != 1 || exam != 2 || exam != 3)
                                             {
-                                                markIOExam.Value = Math.Round(average * 0.6 + exam * 0.4, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
+                                                markIOExam.Value = Math.Round(average * 0.5 + exam * 0.5, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
                                             }
                                         }
                                     }
@@ -701,7 +701,7 @@ namespace Portal.Controllers
                                         {
                                             if (exam != 1 || exam != 2 || exam != 3)
                                             {
-                                                markIOExam.Value = Math.Round(average * 0.6 + exam * 0.4, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
+                                                markIOExam.Value = Math.Round(average * 0.5 + exam * 0.5, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
                                             }
                                         }
                                     }
@@ -825,7 +825,7 @@ namespace Portal.Controllers
                                 else if (TryParseMarkValue(markIA.Value, out double num) && doubleMarks.Any())
                                 {
                                     double average = doubleMarks.Average();
-                                    double finalValue = average * 0.6 + num * 0.4;
+                                    double finalValue = average * 0.5 + num * 0.5;
                                     markIO.Value = Math.Round(finalValue, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
                                     updatedIO = true;
                                 }
@@ -875,7 +875,7 @@ namespace Portal.Controllers
                                 else if (double.TryParse(markIA.Value, out double number))
                                 {
                                     double average = doubleMarks.Any() ? doubleMarks.Average() : 0;
-                                    double finalValue = average * 0.6 + number * 0.4;
+                                    double finalValue = average * 0.5 + number * 0.5;
                                     markIO.Value = Math.Round(finalValue, 0, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
                                 }
                             }

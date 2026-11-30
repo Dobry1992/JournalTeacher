@@ -42,6 +42,24 @@ namespace Portal
 
         // Списки преподавателей для контекстного меню выставления отметки в журнале:
         // те же роли и списки, что в MarksController.Edit (ICDA-writer / K-8Writer)
+        // «Индекс подгруппы» для Lessons.SubgroupID: минимальный SubgroupLinkID этой
+        // подгруппы для данной группы+предмета; null = фильтр не нужен (не выбрано),
+        // 0 = занятия для всей группы
+        private async Task<int?> GetSubgroupLessonFilterAsync(int groupID, int subjectID, string subgroup)
+        {
+            if (string.IsNullOrEmpty(subgroup))
+                return null;
+
+            var id = await _context.SubgroupLinks
+                .Where(sl => sl.GroupID == groupID && sl.SubjectID == subjectID && sl.Name == subgroup)
+                .OrderBy(sl => sl.SubgroupLinkID)
+                .Select(sl => sl.SubgroupLinkID)
+                .FirstOrDefaultAsync();
+
+            // неизвестного имени подгруппы нет - фильтр не применяем
+            return id > 0 ? id : (int?)null;
+        }
+
         private void FillMarkFormViewBag()
         {
             if (User.IsInRole("ICDA-writer"))
@@ -361,8 +379,16 @@ namespace Portal
                 .AsNoTracking()
                 .ToListAsync();
 
-            var lessons = await _context.Lessons
-                .Where(l => l.Theme.SubjectID == SubjectID && l.GroupID == GroupID)
+            // В журнале с подгруппой - занятия этой подгруппы + общие занятия группы (SubgroupID = 0);
+            // занятия других подгрупп не показываются
+            var sgFilter = await GetSubgroupLessonFilterAsync(GroupID, SubjectID, subgroup);
+
+            var lessonsQuery = _context.Lessons
+                .Where(l => l.Theme.SubjectID == SubjectID && l.GroupID == GroupID);
+            if (sgFilter.HasValue)
+                lessonsQuery = lessonsQuery.Where(l => l.SubgroupID == sgFilter.Value || l.SubgroupID == 0);
+
+            var lessons = await lessonsQuery
                 .OrderBy(l => l.Date)
                 .Include(l => l.TypeOfExercise)
                 .Include(l => l.Theme)
@@ -851,8 +877,15 @@ namespace Portal
             var types = await _context.Types.ToListAsync();
             var typesDict = types.ToDictionary(t => t.Name, t => t.TypeOfExerciseID);
 
-            var lessons = await _context.Lessons
-                .Where(l => l.Theme.SubjectID == SubjectID && l.GroupID == GroupID)
+            // В журнале с подгруппой - занятия этой подгруппы + общие занятия группы (SubgroupID = 0)
+            var sgFilter = await GetSubgroupLessonFilterAsync(GroupID, SubjectID, subgroup);
+
+            var lessonsQuery = _context.Lessons
+                .Where(l => l.Theme.SubjectID == SubjectID && l.GroupID == GroupID);
+            if (sgFilter.HasValue)
+                lessonsQuery = lessonsQuery.Where(l => l.SubgroupID == sgFilter.Value || l.SubgroupID == 0);
+
+            var lessons = await lessonsQuery
                 .OrderBy(l => l.Date)
                 .Include(l => l.TypeOfExercise)
                 .Include(l => l.Theme)
@@ -902,6 +935,15 @@ namespace Portal
                 .OrderBy(m => m.Date)
                 .AsNoTracking()
                 .ToListAsync();
+
+            // В журнале подгруппы отметки создаются на всю группу, но занятия
+            // других подгрупп здесь не видны — скрываем и их отметки,
+            // иначе ячейки не совпадают с колонками («отметки-сироты»)
+            if (sgFilter.HasValue)
+            {
+                var visibleLessonIds = new HashSet<int>(lessons.Select(l => l.LessonID));
+                marks = marks.Where(m => visibleLessonIds.Contains(m.LessonID)).ToList();
+            }
             // ============================================================
 
             var statementLessons = lessons
