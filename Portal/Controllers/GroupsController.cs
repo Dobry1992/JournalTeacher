@@ -828,6 +828,23 @@ namespace Portal
             if (group == null)
                 return NotFound();
 
+            // Подгруппы, комментарии и переводы курсантов группы удаляем вместе
+            // с ней: освободившиеся ID SQL Server может выдать новым записям
+            var studentIDs = await _context.Students
+                .Where(s => s.GroupID == id)
+                .Select(s => s.StudentID)
+                .ToListAsync();
+
+            var links = await _context.SubgroupLinks.Where(sl => sl.GroupID == id).ToListAsync();
+            _context.SubgroupLinks.RemoveRange(links);
+
+            var comments = await _context.Comments.Where(c => studentIDs.Contains(c.StudentID)).ToListAsync();
+            _context.Comments.RemoveRange(comments);
+
+            // История занятий и отметок перевода сносится каскадом по FK
+            var transfers = await _context.Transfers.Where(t => studentIDs.Contains(t.StudentID)).ToListAsync();
+            _context.Transfers.RemoveRange(transfers);
+
             _context.Groups.Remove(group);
             await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Index));

@@ -62,7 +62,19 @@
                                             <dd class="col-sm-10">
                                                 Итоговых отметок: @ViewBag.StatementMarksCount
                                             </dd>
+                                            <dd class="col-sm-10">
+                                                Комментариев: @ViewBag.CommentsCount
+                                            </dd>
+                                            <dd class="col-sm-10">
+                                                Переводов: @ViewBag.TransfersCount
+                                            </dd>
                                         </dl>
+                                        @if ((int)ViewBag.CommentsCount > 0 || (int)ViewBag.TransfersCount > 0)
+                                        {
+                                            <div class="alert alert-warning">
+                                                Комментарии и история переводов в архив не переносятся и будут удалены безвозвратно.
+                                            </div>
+                                        }
                                         <form asp-action="StudentToArchive" method="post">
                                             <input type="hidden" name="id" value="@Model.StudentID" />
                                             <input type="submit" value="Отправить в архив" class="btn btn-danger" />

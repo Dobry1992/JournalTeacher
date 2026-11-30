@@ -855,6 +855,22 @@ namespace Portal.Controllers
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var student = await _context.Students.FindAsync(id);
+            if (student == null)
+                return NotFound();
+
+            // Комментарии, переводы и подгруппы удаляем вместе с курсантом:
+            // SQL Server после перезапуска может выдать освободившийся ID
+            // новому курсанту, и к нему «прилипли» бы чужие данные
+            var comments = await _context.Comments.Where(c => c.StudentID == id).ToListAsync();
+            _context.Comments.RemoveRange(comments);
+
+            // История занятий и отметок перевода сносится каскадом по FK
+            var transfers = await _context.Transfers.Where(t => t.StudentID == id).ToListAsync();
+            _context.Transfers.RemoveRange(transfers);
+
+            var links = await _context.SubgroupLinks.Where(sl => sl.StudentID == id).ToListAsync();
+            _context.SubgroupLinks.RemoveRange(links);
+
             _context.Students.Remove(student);
             await _context.SaveChangesAsync();
             return RedirectToAction(nameof(Index));

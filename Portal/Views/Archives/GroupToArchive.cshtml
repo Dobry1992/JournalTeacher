@@ -59,7 +59,19 @@
                                             <dd class="col-sm-10">
                                                 Журналов: @ViewBag.JournalsCount
                                             </dd>
+                                            <dd class="col-sm-10">
+                                                Комментариев: @ViewBag.CommentsCount
+                                            </dd>
+                                            <dd class="col-sm-10">
+                                                Переводов: @ViewBag.TransfersCount
+                                            </dd>
                                         </dl>
+                                        @if ((int)ViewBag.CommentsCount > 0 || (int)ViewBag.TransfersCount > 0)
+                                        {
+                                            <div class="alert alert-warning">
+                                                Комментарии и история переводов курсантов группы в архив не переносятся и будут удалены безвозвратно.
+                                            </div>
+                                        }
                                         <form asp-action="GroupToArchive" method="post">
                                             <input type="hidden" name="id" value="@Model.GroupID" />
                                             <input type="submit" value="Отправить в архив" class="btn btn-danger" />

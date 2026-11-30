@@ -401,6 +401,11 @@ namespace Portal.Controllers
             ViewBag.StatementLessonsCount = await _context.StatementLessons.CountAsync(l => l.GroupID == id);
             ViewBag.MarksCount = await _context.Marks.CountAsync(m => m.GroupID == id);
             ViewBag.JournalsCount = await _context.Journals.CountAsync(j => j.GroupID == id);
+
+            var groupStudentIDs = group.Students.Select(s => s.StudentID).ToList();
+            ViewBag.CommentsCount = await _context.Comments.CountAsync(c => groupStudentIDs.Contains(c.StudentID));
+            ViewBag.TransfersCount = await _context.Transfers.CountAsync(t => groupStudentIDs.Contains(t.StudentID));
+
             ViewBag.HasSameArchive = await _context.GroupArhives.AnyAsync(g =>
                 g.Name == group.Name && g.DateEnter == group.DateEnter && g.DateExit == group.DateExit);
 
@@ -454,6 +459,8 @@ namespace Portal.Controllers
 
             ViewBag.MarksCount = await _context.Marks.CountAsync(m => m.StudentID == id);
             ViewBag.StatementMarksCount = await _context.StatementMarks.CountAsync(m => m.StudentID == id);
+            ViewBag.CommentsCount = await _context.Comments.CountAsync(c => c.StudentID == id);
+            ViewBag.TransfersCount = await _context.Transfers.CountAsync(t => t.StudentID == id);
             ViewBag.HasSameArchive = await _context.GroupArhives.AnyAsync(g =>
                 g.Name == student.Group.Name && g.DateEnter == student.Group.DateEnter && g.DateExit == student.Group.DateExit);
 
@@ -528,8 +535,10 @@ namespace Portal.Controllers
                 .Where(l => l.GroupID == group.GroupID)
                 .ToListAsync();
 
+            var lessonOrdinals = BuildLessonOrdinals(groupLessons);
+
             await RegisterLessonArchivesAsync(groupArchive, maps,
-                groupLessons.Select(lesson => (LessonKey: LessonKey(groupArchive.GroupArhiveID, lesson.ThemeID, lesson.TypeOfExerciseID, lesson.Date, lesson.SubjectID),
+                groupLessons.Select(lesson => (LessonKey: LessonKey(groupArchive.GroupArhiveID, lesson.ThemeID, lesson.TypeOfExerciseID, lesson.Date, lesson.SubjectID, Ordinal(lessonOrdinals, lesson.LessonID)),
                                                Archive: BuildLessonArchive(groupArchive.GroupArhiveID, lesson))));
 
             var students = await _context.Students
@@ -538,7 +547,7 @@ namespace Portal.Controllers
 
             foreach (var student in students)
             {
-                await ArchiveStudentMarksAsync(student, group, groupArchive, maps);
+                await ArchiveStudentMarksAsync(student, group, groupArchive, maps, lessonOrdinals);
             }
 
             var journalSubjects = await _context.Journals
@@ -552,6 +561,12 @@ namespace Portal.Controllers
                 .Where(sl => sl.GroupID == group.GroupID)
                 .ToListAsync();
             _context.SubgroupLinks.RemoveRange(links);
+
+            // Комментарии и история переводов в архив не переносятся. Их удаляем
+            // вместе с курсантами: SQL Server после перезапуска может выдать
+            // освободившийся ID нового курсанта, и к нему «прилипли» бы чужие
+            // комментарии и переводы
+            await RemoveStudentAuxiliaryDataAsync(students.Select(s => s.StudentID).ToList());
 
             // Каскад удаляет курсантов группы, её занятия, ведомости и журналы
             _context.Groups.Remove(group);
@@ -572,16 +587,39 @@ namespace Portal.Controllers
             GroupArhive groupArchive = await GetOrCreateGroupArchiveAsync(group);
             ArchiveMaps maps = await LoadArchiveMapsAsync(groupArchive.GroupArhiveID);
 
-            await ArchiveStudentMarksAsync(student, group, groupArchive, maps);
+            var groupLessons = await _context.Lessons
+                .Where(l => l.GroupID == group.GroupID)
+                .ToListAsync();
+
+            await ArchiveStudentMarksAsync(student, group, groupArchive, maps, BuildLessonOrdinals(groupLessons));
 
             var links = await _context.SubgroupLinks
                 .Where(sl => sl.StudentID == student.StudentID && sl.GroupID == group.GroupID)
                 .ToListAsync();
             _context.SubgroupLinks.RemoveRange(links);
 
+            // См. ArchiveGroupAsync: комментарии и история переводов удаляются
+            // вместе с курсантом
+            await RemoveStudentAuxiliaryDataAsync(new List<int> { student.StudentID });
+
             // Каскад удаляет отметки и итоговые отметки курсанта
             _context.Students.Remove(student);
             await _context.SaveChangesAsync();
+        }
+
+        // Удаляет комментарии и переводы (история занятий и отметок сносится
+        // каскадом по внешнему ключу HistoryLessons -> Transfers)
+        private async Task RemoveStudentAuxiliaryDataAsync(List<int> studentIDs)
+        {
+            var comments = await _context.Comments
+                .Where(c => studentIDs.Contains(c.StudentID))
+                .ToListAsync();
+            _context.Comments.RemoveRange(comments);
+
+            var transfers = await _context.Transfers
+                .Where(t => studentIDs.Contains(t.StudentID))
+                .ToListAsync();
+            _context.Transfers.RemoveRange(transfers);
         }
 
         private async Task<GroupArhive> GetOrCreateGroupArchiveAsync(Group group)
@@ -615,7 +653,8 @@ namespace Portal.Controllers
 
         // Отметки и итоговые отметки одного курсанта. Занятия и ведомости создаются
         // одним сохранением и только если их ещё нет в архиве этой группы
-        private async Task ArchiveStudentMarksAsync(Student student, Group group, GroupArhive groupArchive, ArchiveMaps maps)
+        private async Task ArchiveStudentMarksAsync(Student student, Group group, GroupArhive groupArchive, ArchiveMaps maps,
+            Dictionary<int, int> lessonOrdinals)
         {
             StudentArhive studentArchive = new()
             {
@@ -644,15 +683,26 @@ namespace Portal.Controllers
 
             List<(string LessonKey, LessonArhive Archive)> missingLessons = new();
 
-            foreach (var mark in marks)
+            // Один и тот же ключ считается дважды (пропуск дублей и вставка),
+            // чтобы отметки двух подгрупп с одинаковой темой/типом/датой не
+            // схлопнулись в одно архивное занятие, ключ различает их порядком
+            string MarkLessonKey(Mark mark)
             {
                 sourceLessons.TryGetValue(mark.LessonID, out Lesson lesson);
 
-                string key = LessonKey(groupArchive.GroupArhiveID,
+                return LessonKey(groupArchive.GroupArhiveID,
                     lesson?.ThemeID ?? mark.ThemeID,
                     lesson?.TypeOfExerciseID ?? mark.TypeOfExerciseID,
                     lesson?.Date ?? mark.Date,
-                    lesson?.SubjectID ?? mark.SubjectID);
+                    lesson?.SubjectID ?? mark.SubjectID,
+                    Ordinal(lessonOrdinals, lesson?.LessonID ?? 0));
+            }
+
+            foreach (var mark in marks)
+            {
+                string key = MarkLessonKey(mark);
+
+                sourceLessons.TryGetValue(mark.LessonID, out Lesson lesson);
 
                 if (maps.Lessons.ContainsKey(key) || missingLessons.Any(m => m.LessonKey == key))
                 {
@@ -666,13 +716,7 @@ namespace Portal.Controllers
 
             foreach (var mark in marks)
             {
-                sourceLessons.TryGetValue(mark.LessonID, out Lesson lesson);
-
-                string key = LessonKey(groupArchive.GroupArhiveID,
-                    lesson?.ThemeID ?? mark.ThemeID,
-                    lesson?.TypeOfExerciseID ?? mark.TypeOfExerciseID,
-                    lesson?.Date ?? mark.Date,
-                    lesson?.SubjectID ?? mark.SubjectID);
+                string key = MarkLessonKey(mark);
 
                 maps.Lessons.TryGetValue(key, out int lessonArchiveID);
 
@@ -873,9 +917,30 @@ namespace Portal.Controllers
             };
         }
 
-        private static string LessonKey(int groupArchiveID, int themeID, int typeOfExerciseID, DateTime date, int subjectID)
+        private static string LessonKey(int groupArchiveID, int themeID, int typeOfExerciseID, DateTime date, int subjectID, int ordinal = 0)
         {
-            return $"{groupArchiveID}|{themeID}|{typeOfExerciseID}|{date:yyyyMMddHHmmss}|{subjectID}";
+            // Порядок nonzero только у параллельных занятий с одинаковой
+            // темой/типом/датой/предметом (например, занятия разных подгрупп).
+            // Для одиночных занятий ключ совпадает с ранее использовавшимся,
+            // поэтому уже созданные архивы продолжают опознаваться
+            string key = $"{groupArchiveID}|{themeID}|{typeOfExerciseID}|{date:yyyyMMddHHmmss}|{subjectID}";
+            return ordinal == 0 ? key : $"{key}|o{ordinal}";
+        }
+
+        // Порядковый номер занятия среди одинаковых по теме/типу/дате/предмету.
+        // Считается по всем занятиям исходной группы и одинаков при повторных
+        // архивированиях, так как сортировка по LessonID стабильна
+        private static Dictionary<int, int> BuildLessonOrdinals(List<Lesson> lessons)
+        {
+            return lessons
+                .GroupBy(l => (l.ThemeID, l.TypeOfExerciseID, l.Date, l.SubjectID))
+                .SelectMany(g => g.OrderBy(l => l.LessonID).Select((l, i) => (l.LessonID, Ordinal: i)))
+                .ToDictionary(x => x.LessonID, x => x.Ordinal);
+        }
+
+        private static int Ordinal(Dictionary<int, int> lessonOrdinals, int lessonID)
+        {
+            return lessonOrdinals.TryGetValue(lessonID, out int ordinal) ? ordinal : 0;
         }
 
         private static string StatementLessonKey(int groupArchiveID, int typeOfExerciseID, DateTime date)
