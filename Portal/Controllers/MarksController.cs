@@ -144,6 +144,9 @@ namespace Portal.Controllers
 
             if (!isWriter)
                 mark.SignatureOfTeacher = teacher;
+            else if (string.IsNullOrWhiteSpace(mark.SignatureOfTeacher))
+                // преподаватель из списка не выбран - подпись текущим AD-именем
+                mark.SignatureOfTeacher = teacher;
 
             if (!string.IsNullOrWhiteSpace(mark.HistoryOfMark))
             {
@@ -1030,7 +1033,7 @@ namespace Portal.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SimpleEdit(int MarkID, int? GroupID, int? SubjectID,
-            [Bind("MarkID,Value,Comment")] Mark mark, string subgroup = null)
+            [Bind("MarkID,Value,Comment")] Mark mark, string subgroup = null, string SignatureOfTeacher = null)
         {
             if (MarkID != mark.MarkID)
             {
@@ -1043,9 +1046,15 @@ namespace Portal.Controllers
                 return NotFound();
             }
 
+            // Как в Marks/Edit: писатели (ICDA-writer - Teachers, K-8Writer - TeachersNoPC)
+            // выбирают преподавателя из таблиц БД, остальные подписываются полным именем из AD.
+            bool isWriter = User.IsInRole("ICDA-writer") || User.IsInRole("K-8Writer");
+
             persistedMark.Value = mark.Value;
             persistedMark.Comment = mark.Comment;
-            persistedMark.SignatureOfTeacher = _userNameService.GetDisplayName();
+            persistedMark.SignatureOfTeacher = isWriter && !string.IsNullOrWhiteSpace(SignatureOfTeacher)
+                ? SignatureOfTeacher.Trim()
+                : _userNameService.GetDisplayName();
 
             try
             {

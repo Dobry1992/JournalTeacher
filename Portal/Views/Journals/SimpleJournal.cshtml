@@ -250,8 +250,33 @@ else
     @* Токен и данные для контекстного меню быстрой выставления отметки (mark-cell-menu.js) *@
     <form style="display:none">@Html.AntiForgeryToken()</form>
     <input type="hidden" id="markMenuJournalMarker" />
-    @* В простом журнале отметки выставляются свободно: правило обязательного замечания отключено.
-       Поле преподавателя в меню не показываем - сервер всегда подписывает текущего пользователя. *@
+    @* В простом журнале отметки выставляются свободно: правило обязательного замечания отключено. *
+    @* Шаблон выбора преподавателя для меню: те же роли и списки, что в Marks/Edit *@
+    @if (User.IsInRole("ICDA-writer"))
+    {
+        <select id="markMenuTeacherTpl" style="display:none">
+            @if (ViewBag.Teachers != null)
+            {
+                @foreach (var teacher in (IEnumerable<Portal.Models.Teacher>)ViewBag.Teachers)
+                {
+                    <option value="@teacher.FamilyName @teacher.Name @teacher.Surname">@teacher.FamilyName @teacher.Name @teacher.Surname</option>
+                }
+            }
+        </select>
+    }
+    else if (User.IsInRole("K-8Writer"))
+    {
+        <select id="markMenuTeacherTpl" style="display:none">
+            @if (ViewBag.TeachersNoPC != null)
+            {
+                <option value="@ViewBag.UserName">@ViewBag.UserName</option>
+                @foreach (var teacher in (IEnumerable<Portal.Models.TeacherNoPC>)ViewBag.TeachersNoPC)
+                {
+                    <option value="@teacher.LastName @teacher.Name @teacher.Surname">@teacher.LastName @teacher.Name @teacher.Surname</option>
+                }
+            }
+        </select>
+    }
     <script>window.__MARK_VALUES = @Json.Serialize(Portal.Helpers.MarkValueOptions.All);</script>
     <script src="~/js/mark-cell-menu.js" asp-append-version="true"></script>
 }

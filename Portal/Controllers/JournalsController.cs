@@ -281,6 +281,9 @@ namespace Portal
             if (group == null || subject == null)
                 return NotFound();
 
+            // Списки преподавателей для контекстного меню (ICDA-writer / K-8Writer)
+            FillMarkFormViewBag();
+
             var journalExists = await _context.Journals
                 .AnyAsync(j => j.GroupID == GroupID && j.SubjectID == SubjectID);
 

@@ -253,6 +253,10 @@ $(function () {
                 $sign.prepend($('<option></option>').val(data.signature).text(data.signature));
                 $sign.val(data.signature);
             }
+            // пустой выбор = подпись текущего пользователя: добавляем такой пункт,
+            // сервер при пустом значении подставит полное имя из AD
+            $sign.prepend($('<option></option>').val('').text('\u2014 текущий пользователь (AD) \u2014'));
+            $sign.val(data.signature || '');
             $menu.append($('<div class="small text-muted px-2 pt-2"></div>').text('Преподаватель'));
             $menu.append($('<div class="px-2"></div>').append($sign));
         } else if ($signatureTpl.length) {
@@ -279,8 +283,10 @@ $(function () {
         $save.on('click', function () {
             var value = $sel.val();
             var comment = $cmt.val() || '';
+            // пустая подпись преподавателя допустима: сервер подпишет текущим AD-именем
+            var signature = $sign ? $sign.val() : undefined;
             $err.addClass('d-none').text('');
-            submitValue(value, comment, $sign ? $sign.val() : undefined);
+            submitValue(value, comment, signature);
         });
 
         $close.on('click', function () {
