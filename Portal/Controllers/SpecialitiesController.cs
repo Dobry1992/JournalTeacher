@@ -453,15 +453,18 @@ namespace Portal.Controllers
 
             // ========================================
             // СРЕДНИЙ БАЛЛ КУРСА
+            // Среднее арифметическое текущих средних баллов ВСЕХ обучающихся
+            // (а не среднее от средних по группам), чтобы плитка совпадала
+            // с таблицей рейтинга студентов на этой же странице
             // ========================================
             double courseRating = 0;
-            var filterGroupsRating = groupsRating
+            var filterStudentsRating = studentRaitings
                 .Where(m => m.Raiting > 0)
                 .ToList();
 
-            if (filterGroupsRating.Any())
+            if (filterStudentsRating.Any())
             {
-                courseRating = Math.Round(filterGroupsRating.Average(g => g.Raiting), 3, MidpointRounding.AwayFromZero);
+                courseRating = Math.Round(filterStudentsRating.Average(s => s.Raiting.Value), 3, MidpointRounding.AwayFromZero);
             }
 
             // ========================================

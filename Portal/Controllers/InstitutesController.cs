@@ -474,12 +474,15 @@ namespace Portal
 
             // ========================================
             // СРЕДНИЙ БАЛЛ ИНСТИТУТА
+            // Среднее арифметическое текущих средних баллов ВСЕХ обучающихся
+            // (а не среднее от средних по группам), чтобы плитка совпадала
+            // с таблицей рейтинга студентов на этой же странице
             // ========================================
             double instRating = 0;
-            var filterGroupsRatig = groupsRating.Where(m => m.Raiting != 0).ToList();
-            if (filterGroupsRatig.Any())
+            var filterStudentsRatig = studentRaitings.Where(m => m.Raiting > 0).ToList();
+            if (filterStudentsRatig.Any())
             {
-                instRating = Math.Round(filterGroupsRatig.Average(g => g.Raiting), 3, MidpointRounding.AwayFromZero);
+                instRating = Math.Round(filterStudentsRatig.Average(s => s.Raiting.Value), 3, MidpointRounding.AwayFromZero);
             }
 
             // ========================================

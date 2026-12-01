@@ -147,6 +147,12 @@ namespace Portal.Controllers
 
             ViewBag.Institutes = intitutes;
 
+            // Число архивных курсантов в каждой группе: пустые записи можно удалить
+            ViewBag.StudentCounts = await _context.StudentArhives
+                .GroupBy(s => s.GroupArhiveID)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Key, x => x.Count);
+
             return View(await groups
                 .Include(g => g.Speciality)
                     .ThenInclude(s => s.Institute)
@@ -154,6 +160,42 @@ namespace Portal.Controllers
                 .OrderBy(g => g.DateEnter)
                 .OrderBy(i => i.InstituteID)
                 .ToListAsync());
+        }
+
+        [Authorize(Roles = "SuperAdmin, ANB-UMCH")]
+        [HttpPost, ActionName("DeleteGroupArchive")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteGroupArchiveConfirmed(int id)
+        {
+            var groupArhive = await _context.GroupArhives.FirstOrDefaultAsync(g => g.GroupArhiveID == id);
+
+            if (groupArhive == null)
+            {
+                return NotFound();
+            }
+
+            bool stillUsed = await _context.StudentArhives.AnyAsync(s => s.GroupArhiveID == id);
+
+            if (stillUsed)
+            {
+                TempData["ErrorMessage"] = "В архивной группе ещё есть курсанты — удаление недоступно.";
+                return RedirectToAction(nameof(IndexGroups));
+            }
+
+            string groupName = groupArhive.Name;
+
+            string error = await RunInTransactionAsync(() => RemoveEmptyGroupArchiveAsync(id));
+
+            if (error != null)
+            {
+                TempData["ErrorMessage"] = error;
+            }
+            else
+            {
+                TempData["SuccessMessage"] = $"Пустая архивная запись группы \"{groupName}\" удалена";
+            }
+
+            return RedirectToAction(nameof(IndexGroups));
         }
 
         [Authorize(Roles = "User, SuperAdmin")]
@@ -590,6 +632,12 @@ namespace Portal.Controllers
                            "(соответствующих занятий в группе уже нет).";
             }
 
+            if (result.RemovedGroupName != null)
+            {
+                message += $" Архивная запись группы \"{result.RemovedGroupName}\" удалена, " +
+                           "так как восстановлен последний её курсант.";
+            }
+
             TempData["SuccessMessage"] = message;
             return RedirectToAction("Details", "Students", new { id = result.StudentID });
         }
@@ -766,13 +814,32 @@ namespace Portal.Controllers
 
             await _context.SaveChangesAsync();
 
+            // Если восстановлен последний курсант архивной группы, общие записи
+            // больше никому не нужны — удаляем архивную группу вместе с её занятиями
+            // и журналами, иначе в архиве копятся пустые группы
+            string removedGroupName = null;
+
+            bool groupStillUsed = await _context.StudentArhives
+                .AnyAsync(s => s.GroupArhiveID == archived.GroupArhiveID);
+
+            if (!groupStillUsed)
+            {
+                removedGroupName = await _context.GroupArhives
+                    .Where(g => g.GroupArhiveID == archived.GroupArhiveID)
+                    .Select(g => g.Name)
+                    .FirstOrDefaultAsync();
+
+                await RemoveEmptyGroupArchiveAsync(archived.GroupArhiveID);
+            }
+
             return new RestoreResult
             {
                 StudentID = student.StudentID,
                 MarksRestored = marksRestored,
                 MarksSkipped = marksSkipped,
                 StatementRestored = statementRestored,
-                StatementSkipped = statementSkipped
+                StatementSkipped = statementSkipped,
+                RemovedGroupName = removedGroupName
             };
         }
 
@@ -783,6 +850,57 @@ namespace Portal.Controllers
             public int MarksSkipped { get; set; }
             public int StatementRestored { get; set; }
             public int StatementSkipped { get; set; }
+            // Название архивной группы, удалённой как опустевшая (если такая была)
+            public string RemovedGroupName { get; set; }
+        }
+
+        // Удаляет архивную группу вместе с общими записями: занятиями, итоговыми
+        // занятиями, журналами и остатками архивов отметок курсантов этой группы.
+        // Вызывается когда в архивной группе не осталось курсантов
+        private async Task RemoveEmptyGroupArchiveAsync(int groupArhiveID)
+        {
+            var groupArhive = await _context.GroupArhives
+                .FirstOrDefaultAsync(g => g.GroupArhiveID == groupArhiveID);
+
+            if (groupArhive == null)
+            {
+                return;
+            }
+
+            var archiveLessonIDs = await _context.LessonArhives
+                .Where(l => l.GroupArhiveID == groupArhive.GroupArhiveID)
+                .Select(l => l.LessonArhiveID)
+                .ToListAsync();
+
+            var archiveStatementLessonIDs = await _context.StatementLessonArhives
+                .Where(sl => sl.GroupArhiveID == groupArhive.GroupArhiveID)
+                .Select(sl => sl.StatementLessonArhiveID)
+                .ToListAsync();
+
+            // Защитно: остаточные архивы отметок ранее удалённых курсантов группы
+            _context.MarkArhives.RemoveRange(await _context.MarkArhives
+                .Where(m => archiveLessonIDs.Contains(m.LessonID))
+                .ToListAsync());
+
+            _context.StatementMarkArhives.RemoveRange(await _context.StatementMarkArhives
+                .Where(m => archiveStatementLessonIDs.Contains(m.StatementLessonID))
+                .ToListAsync());
+
+            _context.LessonArhives.RemoveRange(await _context.LessonArhives
+                .Where(l => l.GroupArhiveID == groupArhive.GroupArhiveID)
+                .ToListAsync());
+
+            _context.StatementLessonArhives.RemoveRange(await _context.StatementLessonArhives
+                .Where(sl => sl.GroupArhiveID == groupArhive.GroupArhiveID)
+                .ToListAsync());
+
+            _context.JournalArhives.RemoveRange(await _context.JournalArhives
+                .Where(j => j.GroupArhiveID == groupArhive.GroupArhiveID)
+                .ToListAsync());
+
+            _context.GroupArhives.Remove(groupArhive);
+
+            await _context.SaveChangesAsync();
         }
 
         // ============================================================
