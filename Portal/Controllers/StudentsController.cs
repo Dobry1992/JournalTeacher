@@ -181,31 +181,11 @@ namespace Portal.Controllers
 
             // ========================================
             // ТЕКУЩИЙ СРЕДНИЙ БАЛЛ СТУДЕНТА
-            // (СРЕДНЕЕ АРИФМЕТИЧЕСКОЕ ОЦЕНОК ПО ПРЕДМЕТАМ)
-            // Правило сессии: если по предмету выставлена итоговая отметка
-            // (экзамен/зачёт) и новых отметок после неё нет - берётся итоговая,
-            // а не среднее по отметкам.
+            // Единый расчёт со всей аналитикой (группа, специальность, институт):
+            // среднее арифметическое оценок по предметам с правилом сессии;
+            // без хотя бы одной числовой "живой" отметки балл равен 0.
             // ========================================
-            double raiting = 0;
-
-            // Группируем отметки по предметам и считаем оценку по каждому предмету
-            var subjectAverages = marks
-                .Where(m => studyTypeIds.Contains(m.TypeOfExerciseID) ||
-                            (typeF != null && m.TypeOfExerciseID == typeF.TypeOfExerciseID))
-                .GroupBy(m => m.SubjectID)
-                .Select(g => new
-                {
-                    SubjectID = g.Key,
-                    Average = _studentAverageMarkService.GetSubjectAverage(g, typeF?.TypeOfExerciseID) ?? 0
-                })
-                .Where(s => s.Average > 0)
-                .ToList();
-
-            // Среднее арифметическое средних баллов по предметам
-            if (subjectAverages.Any())
-            {
-                raiting = Math.Round(subjectAverages.Average(s => s.Average), 3, MidpointRounding.AwayFromZero);
-            }
+            double raiting = _studentAverageMarkService.GetStudentRating(student, marks, typeF?.TypeOfExerciseID) ?? 0;
 
             // ========================================
             // УЧЕБНЫЙ ГОД

@@ -32,6 +32,26 @@ namespace Portal.Services
             return Math.Round(subjectAverages.Average(), 3, MidpointRounding.AwayFromZero);
         }
 
+        // Единая точка расчёта рейтинга студента для всех разделов аналитики
+        // (курсант, группа, специальность, институт, ведомость).
+        // null, если у студента нет ни одной числовой "живой" отметки
+        // (итоговые - производные и сами по себе рейтинг не формируют).
+        public double? GetStudentRating(Student student, List<Mark>? marks, int? typeIOId)
+        {
+            if (marks == null)
+                return null;
+
+            var hasNumericStudyMark = marks
+                .Where(m => m.StudentID == student.StudentID)
+                .Where(m => !typeIOId.HasValue || m.TypeOfExerciseID != typeIOId.Value)
+                .Any(m => TryParseMarkValue(m.Value).HasValue);
+
+            if (!hasNumericStudyMark)
+                return null;
+
+            return GetStudentAverageMark(student, marks, typeIOId);
+        }
+
         // Оценка предмета для расчёта среднего балла:
         // - итоговой нет -> среднее арифметическое числовых отметок (прежнее поведение);
         // - итоговая выставлена и после неё нет числовых отметок (период сессии) -> итоговая;

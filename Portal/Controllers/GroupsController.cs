@@ -618,9 +618,7 @@ namespace Portal
                     .Select(v => v.Value)
                     .ToList();
 
-                double ratingStudent = 0;
-                if (marksValue.Any())
-                    ratingStudent = _studentRating.GetStudentAverageMark(student, marksStudent, typeIOId) ?? 0;
+                double ratingStudent = _studentRating.GetStudentRating(student, marksStudent, typeIOId) ?? 0;
 
                 result.Add(new GroupRaiting
                 {
@@ -880,7 +878,12 @@ namespace Portal
                 .Where(sa => sa.AvgMark.HasValue)
                 .ToList();
 
-            var total = subjectAveragesList.Select(sa => sa.AvgMark!.Value).DefaultIfEmpty().Average();
+            // Общий средний балл = среднее по студентам (как плитка рейтинга в аналитике)
+            var total = students
+                .Where(s => s.StudentAverage.HasValue)
+                .Select(s => s.StudentAverage!.Value)
+                .DefaultIfEmpty()
+                .Average();
 
             ViewBag.GroupName = group.Name;
             ViewBag.GroupId = group.GroupID;
@@ -907,9 +910,10 @@ namespace Portal
                 })
                 .ToList();
 
-            var totalAverage = subjectAverages
-                .Where(sa => sa.AvgMark.HasValue)
-                .Select(sa => sa.AvgMark!.Value)
+            // Общий средний балл = среднее по студентам (как на странице ведомости)
+            var totalAverage = students
+                .Where(s => s.StudentAverage.HasValue)
+                .Select(s => s.StudentAverage!.Value)
                 .DefaultIfEmpty()
                 .Average();
 
@@ -926,31 +930,57 @@ namespace Portal
             if (group == null)
                 return null;
 
+            // Расчёт как в аналитике группы (DetailsGroup): только учебные типы
+            // занятий за текущий семестр (+ "открытые" отметки FlagF == 0),
+            // правило сессии для итоговых отметок. Курсовые не учитываются.
+            var studyTypeNames = new[]
+            {
+                "Семинарское занятие",
+                "Практическое занятие",
+                "Лабораторное занятие",
+                "Лекция",
+                "Контрольное мероприятие",
+                "Городское практическое занятие"
+            };
+
+            var studyTypeIds = new HashSet<int>(await _context.Types
+                .AsNoTracking()
+                .Where(t => studyTypeNames.Contains(t.Name))
+                .Select(t => t.TypeOfExerciseID)
+                .ToListAsync());
+
             var typesToExclude = await _context.Types
                 .AsNoTracking()
                 .Where(t => t.Name == "Курсовая работа" || t.Name == "Курсовой проект")
                 .Select(t => t.TypeOfExerciseID)
                 .ToListAsync();
 
-            var studentsData = await _context.Students
+            var typeIO = await _context.Types
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Name == "Итоговая отметка");
+            int? typeIOId = typeIO?.TypeOfExerciseID;
+
+            var allMarks = await _context.Marks
+                .AsNoTracking()
+                .Where(m => m.GroupID == groupId)
+                .ToListAsync();
+
+            // Окно текущего семестра: в новом семестре старые отметки "обнуляются"
+            var (semesterMarks, _) = FilterMarksBySemester(allMarks, studyTypeIds, typeIOId);
+            var marks = semesterMarks
+                .Where(m => !typesToExclude.Contains(m.TypeOfExerciseID))
+                .ToList();
+
+            var students = await _context.Students
                 .AsNoTracking()
                 .Where(s => s.GroupID == groupId && s.Status == true)
                 .OrderBy(s => s.LastName)
-                .Select(s => new
-                {
-                    Student = new { s.StudentID, s.Name, s.Surname, s.LastName },
-                    Marks = s.Marks
-                        .Where(m => m.FlagF == 0 && !typesToExclude.Contains(m.TypeOfExerciseID))
-                        .Select(m => new { m.SubjectID, m.Value })
-                        .ToList()
-                })
                 .ToListAsync();
 
-            if (!studentsData.Any())
+            if (!students.Any())
                 return null;
 
-            var subjectIds = studentsData.SelectMany(s => s.Marks)
-                .Select(m => m.SubjectID)
+            var subjectIds = marks.Select(m => m.SubjectID)
                 .Distinct()
                 .ToList();
 
@@ -960,15 +990,16 @@ namespace Portal
                 .Select(sub => new { sub.SubjectID, sub.Name, sub.ShortName })
                 .ToListAsync();
 
-            return studentsData.Select(s =>
+            return students.Select(s =>
             {
+                var studentMarks = marks
+                    .Where(m => m.StudentID == s.StudentID)
+                    .ToList();
+
                 var subjectAverages = allSubjects.Select(subject =>
                 {
-                    var marks = s.Marks
+                    var subjectMarks = studentMarks
                         .Where(m => m.SubjectID == subject.SubjectID)
-                        .Select(m => double.TryParse(m.Value, out var v) ? v : (double?)null)
-                        .Where(v => v.HasValue)
-                        .Select(v => v!.Value)
                         .ToList();
 
                     return new SubjectAverageViewModel
@@ -977,23 +1008,21 @@ namespace Portal
                         // В шапке и экспорте - краткое наименование, полное - в тултипе
                         SubjectName = string.IsNullOrWhiteSpace(subject.ShortName) ? subject.Name : subject.ShortName,
                         SubjectFullName = subject.Name,
-                        AvgMark = marks.Any() ? marks.Average() : (double?)null
+                        // Правило сессии: итоговая вместо среднего, если после неё нет новых отметок
+                        AvgMark = _studentRating.GetSubjectAverage(subjectMarks, typeIOId)
                     };
                 }).ToList();
 
-                var validAverages = subjectAverages
-                    .Where(sa => sa.AvgMark.HasValue)
-                    .Select(sa => sa.AvgMark!.Value)
-                    .ToList();
-
+                // Единый расчёт с аналитикой: среднее по предметам с правилом сессии;
+                // null, если нет ни одной числовой "живой" отметки
                 return new StudentViewModel
                 {
-                    StudentId = s.Student.StudentID,
-                    Name = s.Student.Name,
-                    Surname = s.Student.Surname,
-                    LastName = s.Student.LastName,
+                    StudentId = s.StudentID,
+                    Name = s.Name,
+                    Surname = s.Surname,
+                    LastName = s.LastName,
                     SubjectAverages = subjectAverages,
-                    StudentAverage = validAverages.Any() ? validAverages.Average() : (double?)null
+                    StudentAverage = _studentRating.GetStudentRating(s, studentMarks, typeIOId)
                 };
             }).ToList();
         }

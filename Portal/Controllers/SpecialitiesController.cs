@@ -407,7 +407,7 @@ namespace Portal.Controllers
             List<StudentRaiting> studentRaitings = new();
             foreach (var student in students)
             {
-                double? studentRating = _studentAverageMarkService.GetStudentAverageMark(student, marks, typeF?.TypeOfExerciseID);
+                double? studentRating = _studentAverageMarkService.GetStudentRating(student, marks, typeF?.TypeOfExerciseID);
                 studentRaitings.Add(new StudentRaiting
                 {
                     Group = student.Group,
@@ -433,7 +433,7 @@ namespace Portal.Controllers
                 List<double> groupStudentRatings = new();
                 foreach (var student in groupStudents)
                 {
-                    double? studentRating = _studentAverageMarkService.GetStudentAverageMark(student, groupMarks, typeF?.TypeOfExerciseID);
+                    double? studentRating = _studentAverageMarkService.GetStudentRating(student, groupMarks, typeF?.TypeOfExerciseID);
                     if (studentRating.HasValue && studentRating.Value > 0)
                     {
                         groupStudentRatings.Add(studentRating.Value);

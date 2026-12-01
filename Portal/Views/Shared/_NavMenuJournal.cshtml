@@ -3,7 +3,7 @@
 <nav class="app-navbar navbar navbar-expand-lg">
     <div class="container-fluid px-0 px-lg-3">
         <a class="navbar-brand" asp-controller="Home" asp-action="Index">
-            <span class="brand-icon"><i class="fas fa-shield-alt"></i></span>
+            <span class="brand-icon"><i class="fas fa-journal-whills"></i></span>
             Журнал отметок
         </a>
         <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarContent"
@@ -13,9 +13,6 @@
 
         <div class="collapse navbar-collapse" id="navbarContent">
             <ul class="navbar-nav mr-auto mt-2 mt-lg-0">
-                <li class="nav-item">
-                    <a class="nav-link" asp-controller="Home" asp-action="Index">Главная</a>
-                </li>
                 @if (User.IsInRole("SuperAdmin") || User.IsInRole("ANB-UMCH"))
                 {
                     <li class="nav-item dropdown">
@@ -62,7 +59,6 @@
                             <li><a class="dropdown-item" asp-controller="Statistics" asp-action="IndexGroups">Группы</a></li>
                             <li><a class="dropdown-item" asp-controller="Statistics" asp-action="IndexStudents">Слушатели/Курсанты</a></li>
                             <li><a class="dropdown-item" asp-controller="Statistics" asp-action="IndexSpeciality">Специальности</a></li>
-                            <li><a class="dropdown-item" asp-controller="Statistics" asp-action="Teachers">Преподаватель</a></li>
                         </ul>
                     </li>
                 }
