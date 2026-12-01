@@ -341,6 +341,13 @@
                                         <b>@transfer.NewGroupName</b>
                                     </a>
                                     <span class="float-right badge badge-secondary">@transfer.Date.ToShortDateString()</span>
+                                    @if ((User.IsInRole("SuperAdmin") || User.IsInRole("ANB-UMCH")) && Model.Student.GroupID == transfer.NewGroupID)
+                                    {
+                                        <a class="btn bg-success btn-sm float-right mr-1" asp-controller="Students" asp-action="TransferBack" asp-route-id="@transfer.TransferID"
+                                           title="Вернуть курсанта в группу «@transfer.OldGroupName» с восстановлением отметок">
+                                            <i class="fas fa-undo-alt"></i> Вернуть
+                                        </a>
+                                    }
                                     <div class="mb-1">
                                         <span class="badge badge-light">занятий: @transfer.Lessons.Count</span>
                                         <span class="badge badge-light">предметов: @transfer.SubjectsCount</span>

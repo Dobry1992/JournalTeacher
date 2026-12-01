@@ -6,7 +6,13 @@ namespace Portal.ViewModel
 {
     public class StudentTransferView
     {
+        public int TransferID { get; set; }
+
         public DateTime Date { get; set; }
+
+        public int OldGroupID { get; set; }
+
+        public int NewGroupID { get; set; }
 
         public string OldGroupName { get; set; }
 

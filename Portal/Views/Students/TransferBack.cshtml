@@ -1,0 +1,75 @@
+@model Portal.ViewModel.TransferBackViewModel
+
+@{
+    ViewData["Title"] = "Возврат курсанта в прежнюю группу";
+}
+
+@await Html.PartialAsync("_NavMenuJournal")
+
+<section class="content-header">
+    <div class="container-fluid">
+    </div>
+</section>
+
+<section class="content">
+    <div class="container-fluid">
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                <i class="fa fa-exclamation-circle"></i> @TempData["ErrorMessage"]
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        }
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title"><i class="fas fa-undo-alt"></i> Возврат курсанта в прежнюю группу</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-info">
+                            Курсант будет возвращён в группу «@Model.OldGroupName».
+                            Отметки (@Model.CurrentMarksCount) в текущей группе будут перемещены в историю переводов,
+                            а пройденные ранее занятия (@Model.ArchivedLessonsCount) будут восстановлены
+                            на существующие занятия прежней группы. Флаги и размещающие поля отметок
+                            синхронизируются с текущей группой; для занятий без отметок будут созданы прочерки.
+                            Для занятий, которых в прежней группе уже нет, отметки восстановлены не будут.
+                        </div>
+                        <dl class="row">
+                            <dd class="col-sm-10">
+                                <h4>Слушатель/курсант</h4>
+                            </dd>
+                            <dd class="col-sm-10">
+                                @Model.StudentName
+                            </dd>
+                            <dd class="col-sm-10">
+                                Текущая группа: @Model.CurrentGroupName
+                            </dd>
+                            <dd class="col-sm-10">
+                                Возврат в группу: <b>@Model.OldGroupName</b>
+                            </dd>
+                            <dd class="col-sm-10">
+                                Дата перевода: @Model.TransferDate.ToShortDateString()
+                            </dd>
+                            @if (!string.IsNullOrEmpty(Model.TransferComment))
+                            {
+                                <dd class="col-sm-10">
+                                    Комментарий перевода: @Model.TransferComment
+                                </dd>
+                            }
+                        </dl>
+                        <form asp-action="TransferBack" method="post">
+                            <input type="hidden" name="id" value="@Model.TransferID" />
+                            <button type="submit" class="btn btn-success">
+                                <i class="fas fa-undo-alt"></i> Вернуть в группу «@Model.OldGroupName»
+                            </button>
+                            <a class="btn btn-primary" asp-controller="Students" asp-action="TransferHistory" asp-route-id="@Model.StudentID">Назад</a>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

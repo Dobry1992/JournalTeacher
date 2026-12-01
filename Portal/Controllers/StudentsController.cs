@@ -575,7 +575,10 @@ namespace Portal.Controllers
             {
                 studentTransfers.Add(new StudentTransferView
                 {
+                    TransferID = transfer.TransferID,
                     Date = transfer.Date,
+                    OldGroupID = transfer.OldGroupID,
+                    NewGroupID = transfer.NewGroupID,
                     Comment = transfer.Comment,
                     OldGroupName = groupNames.TryGetValue(transfer.OldGroupID, out var oldGroupName)
                         ? oldGroupName
@@ -672,13 +675,15 @@ namespace Portal.Controllers
                             newMark.Value = "-";
                             newMark.Date = mark.Date;
                             newMark.FlagF = mark.FlagF;
-                            newMark.InstituteID = mark.InstituteID;
+                            // Размещающие поля — из группы, а не из отметки-шаблона:
+                            // шаблон мог принадлежать переведённому курсанту из другого института
+                            newMark.InstituteID = group.InstituteID;
                             newMark.SubjectID = mark.SubjectID;
                             newMark.GroupID = mark.GroupID;
                             newMark.LessonID = mark.LessonID;
                             newMark.TypeOfExerciseID = mark.TypeOfExerciseID;
                             newMark.DepartmentID = mark.DepartmentID;
-                            newMark.SpecialityID = mark.SpecialityID;
+                            newMark.SpecialityID = group.SpecialityID;
                             newMark.ThemeID = mark.ThemeID;
                             newMark.StudentID = student.StudentID;
                             _context.Marks.Add(newMark);
@@ -693,9 +698,10 @@ namespace Portal.Controllers
                             StatementMark newStatementMark = new();
                             newStatementMark.Value = "";
                             newStatementMark.Date = mark.Date;
-                            newStatementMark.InstituteID = mark.InstituteID;
-                            newStatementMark.SpecialityID = mark.SpecialityID;
-                            newStatementMark.GroupID = mark.SpecialityID;
+                            newStatementMark.InstituteID = group.InstituteID;
+                            newStatementMark.SpecialityID = group.SpecialityID;
+                            // Была опечатка: GroupID заполнялся идентификатором специальности
+                            newStatementMark.GroupID = group.GroupID;
                             newStatementMark.TypeOfExerciseID = mark.TypeOfExerciseID;
                             newStatementMark.StatementLessonID = mark.StatementLessonID;
                             newStatementMark.StudentID = student.StudentID;
@@ -810,6 +816,17 @@ namespace Portal.Controllers
                     else
                     {
                         student.Status = true;
+
+                        // Повторное зачисление по приказу: институт берём из группы,
+                        // а не из формы. Пока курсант был отчислен, его могли перевести
+                        // в группу другого института, и InstituteID в форме остался устаревшим
+                        var statusGroup = await _context.Groups.AsNoTracking()
+                            .FirstOrDefaultAsync(g => g.GroupID == student.GroupID);
+
+                        if (statusGroup != null)
+                        {
+                            student.InstituteID = statusGroup.InstituteID;
+                        }
                     }
                     _context.Update(student);
                     await _context.SaveChangesAsync();
@@ -962,6 +979,342 @@ namespace Portal.Controllers
             return RedirectToAction(nameof(Details), new { id = student.StudentID });
         }
 
+        // ============================================================
+        // ВОЗВРАТ В ПРЕЖНЮЮ ГРУППУ (ОТМЕНА ПЕРЕВОДА)
+        // ============================================================
+
+        [Authorize(Roles = "SuperAdmin, ANB-UMCH")]
+        public async Task<IActionResult> TransferBack(int? id)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            var transfer = await _context.Transfers.FirstOrDefaultAsync(t => t.TransferID == id);
+
+            if (transfer == null)
+            {
+                return NotFound();
+            }
+
+            var student = await _context.Students
+                .Include(s => s.Group)
+                .FirstOrDefaultAsync(s => s.StudentID == transfer.StudentID);
+
+            if (student == null)
+            {
+                return NotFound();
+            }
+
+            string error = await ValidateTransferBackAsync(transfer, student);
+
+            if (error != null)
+            {
+                TempData["ErrorMessage"] = error;
+                return RedirectToAction(nameof(TransferHistory), new { id = student.StudentID });
+            }
+
+            TransferBackViewModel model = new()
+            {
+                TransferID = transfer.TransferID,
+                StudentID = student.StudentID,
+                StudentName = $"{student.LastName} {student.Name} {student.Surname}",
+                CurrentGroupID = student.GroupID,
+                CurrentGroupName = student.Group?.Name,
+                OldGroupName = await _context.Groups
+                    .Where(g => g.GroupID == transfer.OldGroupID)
+                    .Select(g => g.Name)
+                    .FirstAsync(),
+                TransferDate = transfer.Date,
+                TransferComment = transfer.Comment,
+                ArchivedLessonsCount = await _context.HistoryLessons.CountAsync(hl => hl.TransferID == transfer.TransferID),
+                CurrentMarksCount = await _context.Marks.CountAsync(m => m.StudentID == student.StudentID)
+            };
+
+            return View(model);
+        }
+
+        [Authorize(Roles = "SuperAdmin, ANB-UMCH")]
+        [HttpPost, ActionName("TransferBack")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> TransferBackConfirmed(int id)
+        {
+            var transfer = await _context.Transfers.FirstOrDefaultAsync(t => t.TransferID == id);
+
+            if (transfer == null)
+            {
+                return NotFound();
+            }
+
+            var student = await _context.Students
+                .Include(s => s.Group)
+                .FirstOrDefaultAsync(s => s.StudentID == transfer.StudentID);
+
+            if (student == null)
+            {
+                return NotFound();
+            }
+
+            string error = await ValidateTransferBackAsync(transfer, student);
+
+            if (error != null)
+            {
+                TempData["ErrorMessage"] = error;
+                return RedirectToAction(nameof(TransferHistory), new { id = student.StudentID });
+            }
+
+            var oldGroup = await _context.Groups.FirstOrDefaultAsync(g => g.GroupID == transfer.OldGroupID);
+
+            TransferBackResult result = null;
+
+            try
+            {
+                // Как и при прямом переводе — несколько SaveChanges в одной транзакции
+                var strategy = _context.Database.CreateExecutionStrategy();
+                await strategy.ExecuteAsync(async () =>
+                {
+                    using var transaction = await _context.Database.BeginTransactionAsync();
+                    result = await TransferBackAsync(transfer, student, oldGroup);
+                    await transaction.CommitAsync();
+                });
+            }
+            catch (RetryLimitExceededException)
+            {
+                TempData["ErrorMessage"] = "Возникла ошибка обратитесь к администратору.";
+                return RedirectToAction(nameof(Details), new { id = student.StudentID });
+            }
+            catch (DbUpdateException)
+            {
+                TempData["ErrorMessage"] = "Не удалось выполнить возврат. Изменения не сохранены, обратитесь к администратору.";
+                return RedirectToAction(nameof(Details), new { id = student.StudentID });
+            }
+
+            string message = $"Курсант {student.LastName} {student.Name} {student.Surname} возвращён в группу \"{oldGroup.Name}\". " +
+                             $"Восстановлено отметок: {result.MarksRestored}, создано пустых: {result.PlaceholdersCreated}.";
+
+            if (result.MarksSkipped > 0)
+            {
+                message += $" Занятие не найдено для {result.MarksSkipped} отметок — они не восстановлены.";
+            }
+
+            TempData["SuccessMessage"] = message;
+            return RedirectToAction(nameof(Details), new { id = student.StudentID });
+        }
+
+        // Вернуть можно только последний перевод: курсант должен находиться в группе,
+        // в которую его перевели. Иначе цепочка переводов разрвётся и история
+        // предыдущего перевода уже не будет актуальна
+        private async Task<string> ValidateTransferBackAsync(Transfer transfer, Student student)
+        {
+            if (student.GroupID != transfer.NewGroupID)
+            {
+                return "Вернуть можно только последний перевод: после него курсант уже переводился в другую группу.";
+            }
+
+            bool oldGroupExists = await _context.Groups.AnyAsync(g => g.GroupID == transfer.OldGroupID);
+
+            if (!oldGroupExists)
+            {
+                return "Группа, из которой выполнялся перевод, выведена из рабочих — сначала восстановите её из архива.";
+            }
+
+            return null;
+        }
+
+        // Возврат зеркалит прямой перевод в обратную сторону: текущие отметки
+        // архивируются в новую строку Transfers, отметки из истории отменённого
+        // перевода привязываются к существующим занятиям прежней группы.
+        // Размещающие поля и FlagF берутся из текущей группы (полная синхронизация),
+        // а для занятий без отметок создаются прочерки, как у остальных курсантов
+        private async Task<TransferBackResult> TransferBackAsync(Transfer transfer, Student student, Group oldGroup)
+        {
+            int currentGroupID = student.GroupID;
+
+            // --- 1. Архивируем отметки текущей группы (как при прямом переводе) ---
+            var currentMarks = await _context.Marks
+                .Where(m => m.StudentID == student.StudentID)
+                .ToListAsync();
+
+            var currentLessonIDs = currentMarks.Select(m => m.LessonID).Distinct().ToList();
+            var currentLessons = await _context.Lessons
+                .Where(l => currentLessonIDs.Contains(l.LessonID))
+                .ToDictionaryAsync(l => l.LessonID);
+
+            Transfer back = new()
+            {
+                StudentID = student.StudentID,
+                OldGroupID = currentGroupID,
+                NewGroupID = oldGroup.GroupID,
+                Date = DateTime.Now,
+                Comment = "Возврат курсанта в прежнюю группу"
+            };
+
+            _context.Transfers.Add(back);
+            await _context.SaveChangesAsync();
+
+            List<(Mark Mark, HistoryLesson HistoryLesson)> archived = new();
+
+            foreach (var mark in currentMarks)
+            {
+                currentLessons.TryGetValue(mark.LessonID, out Lesson lesson);
+
+                HistoryLesson historyLesson = new()
+                {
+                    Date = lesson?.Date ?? mark.Date,
+                    Comment = lesson?.Comment ?? mark.Comment,
+                    Signature = lesson?.Signature ?? mark.SignatureOfTeacher ?? string.Empty,
+                    FlagF = lesson?.FlagF ?? mark.FlagF,
+                    ThemeID = mark.ThemeID,
+                    TypeOfExerciseID = mark.TypeOfExerciseID,
+                    TransferID = back.TransferID
+                };
+
+                _context.HistoryLessons.Add(historyLesson);
+                archived.Add((mark, historyLesson));
+            }
+
+            await _context.SaveChangesAsync();
+
+            foreach ((Mark mark, HistoryLesson historyLesson) in archived)
+            {
+                _context.HistoryMarks.Add(new HistoryMark
+                {
+                    Value = mark.Value ?? "-",
+                    Date = mark.Date,
+                    Comment = mark.Comment,
+                    SignatureOfTeacher = mark.SignatureOfTeacher ?? historyLesson.Signature,
+                    HistoryOfMark = mark.HistoryOfMark ?? string.Empty,
+                    FlagF = mark.FlagF,
+                    HistoryLessonID = historyLesson.HistoryLessonID,
+                    HistoryLesson = historyLesson
+                });
+            }
+
+            await _context.SaveChangesAsync();
+
+            _context.Marks.RemoveRange(currentMarks);
+
+            var subgroupLinks = await _context.SubgroupLinks
+                .Where(sl => sl.StudentID == student.StudentID && sl.GroupID == currentGroupID)
+                .ToListAsync();
+            _context.SubgroupLinks.RemoveRange(subgroupLinks);
+
+            // --- 2. Курсант возвращается в прежнюю группу ---
+            student.Group = oldGroup;
+            student.GroupID = oldGroup.GroupID;
+            student.InstituteID = oldGroup.InstituteID;
+            _context.Update(student);
+            await _context.SaveChangesAsync();
+
+            // --- 3. Забираем архивные занятия ДО удаления отменённого перевода:
+            //    после удаления история сносится каскадом по FK ---
+            var archivedLessons = await _context.HistoryLessons
+                .Include(hl => hl.HistoryMark)
+                .Where(hl => hl.TransferID == transfer.TransferID)
+                .OrderBy(hl => hl.HistoryLessonID)
+                .ToListAsync();
+
+            // --- 4. Сопоставление с занятиями прежней группы: (тема, тип занятия, дата),
+            //    дубликаты занятий подгрупп сопоставляются по позиции ---
+            var groupLessons = await _context.Lessons
+                .Where(l => l.GroupID == oldGroup.GroupID)
+                .OrderBy(l => l.LessonID)
+                .ToListAsync();
+
+            var archivedRanks = new Dictionary<int, (int ThemeID, int TypeOfExerciseID, DateTime Date, int Rank)>();
+
+            foreach (var groupByKey in archivedLessons.GroupBy(hl => (hl.ThemeID, hl.TypeOfExerciseID, hl.Date)))
+            {
+                int rank = 0;
+
+                foreach (var archivedLesson in groupByKey.OrderBy(hl => hl.HistoryLessonID))
+                {
+                    archivedRanks[archivedLesson.HistoryLessonID] =
+                        (groupByKey.Key.ThemeID, groupByKey.Key.TypeOfExerciseID, groupByKey.Key.Date, rank++);
+                }
+            }
+
+            var lessonsByKey = groupLessons
+                .GroupBy(l => (l.ThemeID, l.TypeOfExerciseID, l.Date))
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            // Кафедра — как её видят отметки группы, если отметок нет — кафедра предмета занятия
+            var groupSubjectIDs = groupLessons.Select(l => l.SubjectID).Distinct().ToList();
+            var subjectDepartments = await StudentPlacementService.LoadSubjectDepartmentByGroupAsync(_context, oldGroup.GroupID, groupSubjectIDs);
+            var subjectOwnDepartments = await _context.Subjects
+                .AsNoTracking()
+                .Where(s => groupSubjectIDs.Contains(s.SubjectID))
+                .ToDictionaryAsync(s => s.SubjectID, s => s.DepartmentID);
+
+            int restored = 0, skipped = 0;
+
+            foreach (var archivedLesson in archivedLessons)
+            {
+                if (!archivedRanks.TryGetValue(archivedLesson.HistoryLessonID, out var position) ||
+                    !lessonsByKey.TryGetValue((position.ThemeID, position.TypeOfExerciseID, position.Date), out var candidates) ||
+                    position.Rank >= candidates.Count)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                Lesson target = candidates[position.Rank];
+                HistoryMark historyMark = archivedLesson.HistoryMark;
+
+                if (!subjectDepartments.TryGetValue(target.SubjectID, out int departmentID))
+                {
+                    subjectOwnDepartments.TryGetValue(target.SubjectID, out departmentID);
+                }
+
+                _context.Marks.Add(new Mark
+                {
+                    Value = historyMark?.Value ?? "-",
+                    Date = historyMark?.Date ?? archivedLesson.Date,
+                    Comment = historyMark?.Comment,
+                    SignatureOfTeacher = historyMark?.SignatureOfTeacher ?? archivedLesson.Signature,
+                    HistoryOfMark = historyMark?.HistoryOfMark ?? string.Empty,
+                    // Флаг отметки обязан совпадать с флагом занятия текущей группы
+                    FlagF = target.FlagF,
+                    InstituteID = oldGroup.InstituteID,
+                    SubjectID = target.SubjectID,
+                    GroupID = oldGroup.GroupID,
+                    LessonID = target.LessonID,
+                    TypeOfExerciseID = target.TypeOfExerciseID,
+                    DepartmentID = departmentID,
+                    SpecialityID = oldGroup.SpecialityID,
+                    ThemeID = target.ThemeID,
+                    StudentID = student.StudentID
+                });
+
+                restored++;
+            }
+
+            await _context.SaveChangesAsync();
+
+            // --- 5. Отменённый перевод удаляется: его история сносится каскадом ---
+            _context.Transfers.Remove(transfer);
+            await _context.SaveChangesAsync();
+
+            // --- 6. Для занятий без отметок создаём прочерки, чтобы журнал
+            //    курсанта не отличался от журналов остальных курсантов группы ---
+            int placeholders = await StudentPlacementService.CreatePlaceholderMarksAsync(_context, student.StudentID, oldGroup.GroupID);
+
+            return new TransferBackResult
+            {
+                MarksRestored = restored,
+                MarksSkipped = skipped,
+                PlaceholdersCreated = placeholders
+            };
+        }
+
+        private class TransferBackResult
+        {
+            public int MarksRestored { get; set; }
+            public int MarksSkipped { get; set; }
+            public int PlaceholdersCreated { get; set; }
+        }
+
         private async Task TransferStudentAsync(Student student, Group newGroup, int oldGroupID, string comment)
         {
             // Отметки курсанта в старой группе. Каждая отметка привязана к занятию,
@@ -1054,61 +1407,10 @@ namespace Portal.Controllers
 
         private async Task CreatePlaceholderMarksAsync(Student student, int groupID)
         {
-            var groupMarks = await _context.Marks
-                .AsNoTracking()
-                .Where(m => m.GroupID == groupID)
-                .ToListAsync();
-
-            if (!groupMarks.Any())
-            {
-                return;
-            }
-
-            var studentKeys = await _context.Marks
-                .Where(m => m.StudentID == student.StudentID)
-                .Select(m => new { m.LessonID, m.SubjectID, m.TypeOfExerciseID, m.Date })
-                .ToListAsync();
-
-            // Занятие новой группы уникально занятием, предметом, типом занятия и датой
-            var templates = groupMarks
-                .GroupBy(m => new { m.LessonID, m.SubjectID, m.TypeOfExerciseID, m.Date })
-                .Select(g => g.First())
-                .ToList();
-
-            List<Mark> placeholders = new();
-
-            foreach (var template in templates)
-            {
-                bool exists = studentKeys.Any(k =>
-                    k.LessonID == template.LessonID &&
-                    k.SubjectID == template.SubjectID &&
-                    k.TypeOfExerciseID == template.TypeOfExerciseID &&
-                    k.Date == template.Date);
-
-                if (exists)
-                {
-                    continue;
-                }
-
-                placeholders.Add(new Mark
-                {
-                    Value = "-",
-                    Date = template.Date,
-                    FlagF = template.FlagF,
-                    InstituteID = template.InstituteID,
-                    SubjectID = template.SubjectID,
-                    GroupID = template.GroupID,
-                    LessonID = template.LessonID,
-                    TypeOfExerciseID = template.TypeOfExerciseID,
-                    DepartmentID = template.DepartmentID,
-                    SpecialityID = template.SpecialityID,
-                    ThemeID = template.ThemeID,
-                    StudentID = student.StudentID
-                });
-            }
-
-            _context.Marks.AddRange(placeholders);
-            await _context.SaveChangesAsync();
+            // Общая логика — в StudentPlacementService: её же использует восстановление
+            // из архива, чтобы журнал восстановленного/переведённого курсанта
+            // выглядел так же, как у остальных курсантов группы
+            await StudentPlacementService.CreatePlaceholderMarksAsync(_context, student.StudentID, groupID);
         }
 
         private async Task<TransferStudentViewModel> BuildTransferViewModelAsync(Student student, int selectedGroupID)

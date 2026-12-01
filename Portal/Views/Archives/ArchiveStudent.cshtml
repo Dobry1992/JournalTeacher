@@ -16,6 +16,16 @@
 <section class="content">
     <div class="container-fluid">
         <h3 class="mb-3 text-center bg-gray-light headGroup p-2 rounded shadow">@Model.LastName @Model.Name @Model.Surname<br>@Model.DateOfBirth.ToShortDateString()</h3>
+        @if (User.IsInRole("SuperAdmin") || User.IsInRole("ANB-UMCH"))
+        {
+            <div class="row mb-3">
+                <div class="col-12 text-center">
+                    <a class="btn btn-success" asp-controller="Archives" asp-action="RestoreStudent" asp-route-id="@Model.StudentArhiveID">
+                        <i class="fas fa-undo"></i> Восстановить в рабочую группу
+                    </a>
+                </div>
+            </div>
+        }
         <div class="row">
             <div class="col-12 col-sm-6 col-md-3">
                 <div class="info-box">

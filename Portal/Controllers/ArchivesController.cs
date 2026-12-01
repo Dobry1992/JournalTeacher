@@ -1,9 +1,11 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Portal.Data;
 using Portal.Models;
+using Portal.Services;
 using Portal.ViewModel;
 using System;
 using System.Collections.Generic;
@@ -492,6 +494,295 @@ namespace Portal.Controllers
             }
 
             return RedirectToAction("Index", "Students");
+        }
+
+        // ============================================================
+        // ВОССТАНОВЛЕНИЕ КУРСАНТА ИЗ АРХИВА
+        // ============================================================
+
+        [Authorize(Roles = "SuperAdmin, ANB-UMCH")]
+        public async Task<IActionResult> RestoreStudent(int? id)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            var student = await _context.StudentArhives
+                .Include(s => s.GroupArhive)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.StudentArhiveID == id);
+
+            if (student == null)
+            {
+                return NotFound();
+            }
+
+            var groups = await _context.Groups.OrderBy(g => g.Name).ToListAsync();
+            var arch = student.GroupArhive;
+
+            // Если исходная группа заведена в рабочих списках — предвыбираем её в списке
+            var match = groups.FirstOrDefault(g =>
+                g.Name == arch.Name && g.DateEnter == arch.DateEnter && g.DateExit == arch.DateExit);
+
+            ViewBag.MarksCount = await _context.MarkArhives.CountAsync(m => m.StudentArhiveID == id);
+            ViewBag.StatementMarksCount = await _context.StatementMarkArhives.CountAsync(m => m.StudentArhiveID == id);
+            ViewBag.Groups = new SelectList(groups, "GroupID", "Name", match?.GroupID);
+            ViewBag.ArchiveGroupName = arch.Name;
+
+            return View(student);
+        }
+
+        [Authorize(Roles = "SuperAdmin, ANB-UMCH")]
+        [HttpPost, ActionName("RestoreStudent")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RestoreStudentConfirmed(int id, int groupID)
+        {
+            var archived = await _context.StudentArhives
+                .FirstOrDefaultAsync(s => s.StudentArhiveID == id);
+
+            if (archived == null)
+            {
+                return NotFound();
+            }
+
+            var group = await _context.Groups.FirstOrDefaultAsync(g => g.GroupID == groupID);
+
+            if (group == null)
+            {
+                TempData["ErrorMessage"] = "Рабочая группа не найдена. Изменения не сохранены.";
+                return RedirectToAction(nameof(RestoreStudent), new { id });
+            }
+
+            // Не допускаем повторного зачисления одного и того же человека в группу
+            bool duplicate = await _context.Students.AnyAsync(s =>
+                s.GroupID == groupID && s.LastName == archived.LastName &&
+                s.Name == archived.Name && s.Surname == archived.Surname &&
+                s.DateOfBirth == archived.DateOfBirth);
+
+            if (duplicate)
+            {
+                TempData["ErrorMessage"] = "Такой курсант уже обучается в выбранной группе.";
+                return RedirectToAction(nameof(RestoreStudent), new { id });
+            }
+
+            string studentName = $"{archived.LastName} {archived.Name} {archived.Surname}";
+            RestoreResult result = null;
+
+            string error = await RunInTransactionAsync(async () =>
+            {
+                result = await RestoreStudentAsync(archived, group);
+            });
+
+            if (error != null)
+            {
+                TempData["ErrorMessage"] = error;
+                return RedirectToAction(nameof(RestoreStudent), new { id });
+            }
+
+            string message = $"Курсант \"{studentName}\" восстановлен в группе \"{group.Name}\". " +
+                             $"Отметок восстановлено: {result.MarksRestored}, итоговых отметок: {result.StatementRestored}.";
+
+            if (result.MarksSkipped > 0 || result.StatementSkipped > 0)
+            {
+                message += " Не удалось привязать к занятиям: " +
+                           $"отметок {result.MarksSkipped}, итоговых {result.StatementSkipped} " +
+                           "(соответствующих занятий в группе уже нет).";
+            }
+
+            TempData["SuccessMessage"] = message;
+            return RedirectToAction("Details", "Students", new { id = result.StudentID });
+        }
+
+        // Восстановление — обратная операция к архивированию на уровне курсанта:
+        // человек пересоздаётся в рабочей группе, отметки возвращаются на занятия,
+        // совпадения по которым остались в группе. Копия курсанта из архива удаляется,
+        // общие записи архива группы (занятия, журналы) сохраняются.
+        private async Task<RestoreResult> RestoreStudentAsync(StudentArhive archived, Group group)
+        {
+            Student student = new()
+            {
+                Name = archived.Name,
+                Surname = archived.Surname,
+                LastName = archived.LastName,
+                PlaceOfBirth = archived.PlaceOfBirth,
+                DateOfBirth = archived.DateOfBirth,
+                Status = true,
+                // Институт — из группы, в которую восстанавливают (она выбирается вручную),
+                // а не из архивной копии: группа могла сменить институт
+                InstituteID = group.InstituteID,
+                GroupID = group.GroupID
+            };
+
+            _context.Students.Add(student);
+            await _context.SaveChangesAsync();
+
+            // --- Рабочие отметки ---
+            var archivedMarks = await _context.MarkArhives
+                .Where(m => m.StudentArhiveID == archived.StudentArhiveID)
+                .OrderBy(m => m.MarkArhiveID)
+                .ToListAsync();
+
+            var archiveLessonIDs = archivedMarks.Select(m => m.LessonID).Distinct().ToList();
+            var archiveLessons = await _context.LessonArhives
+                .Where(l => archiveLessonIDs.Contains(l.LessonArhiveID))
+                .ToListAsync();
+
+            // Архивные занятия внутри одинаковой комбинации (предмет/тема/тип/дата)
+            // упорядочены по ID создания; рабочие занятия той же комбинации сопоставляются
+            // по позиции — так корректно восстанавливаются и параллельные занятия подгрупп
+            var archiveLessonRank = new Dictionary<int, (int SubjectID, int ThemeID, int TypeOfExerciseID, DateTime Date, int Rank)>();
+
+            foreach (var groupByKey in archiveLessons
+                         .GroupBy(l => (l.SubjectID, l.ThemeID, l.TypeOfExerciseID, l.Date)))
+            {
+                int rank = 0;
+                foreach (var archiveLesson in groupByKey.OrderBy(l => l.LessonArhiveID))
+                {
+                    archiveLessonRank[archiveLesson.LessonArhiveID] =
+                        (groupByKey.Key.SubjectID, groupByKey.Key.ThemeID, groupByKey.Key.TypeOfExerciseID, groupByKey.Key.Date, rank++);
+                }
+            }
+
+            var lessonsByKey = (await _context.Lessons
+                    .Where(l => l.GroupID == group.GroupID)
+                    .OrderBy(l => l.LessonID)
+                    .ToListAsync())
+                .GroupBy(l => (l.SubjectID, l.ThemeID, l.TypeOfExerciseID, l.Date))
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            int marksRestored = 0, marksSkipped = 0;
+
+            foreach (var archivedMark in archivedMarks)
+            {
+                if (!archiveLessonRank.TryGetValue(archivedMark.LessonID, out var position) ||
+                    !lessonsByKey.TryGetValue((position.SubjectID, position.ThemeID, position.TypeOfExerciseID, position.Date), out var candidates) ||
+                    position.Rank >= candidates.Count)
+                {
+                    marksSkipped++;
+                    continue;
+                }
+
+                _context.Marks.Add(new Mark
+                {
+                    Value = archivedMark.Value,
+                    Date = archivedMark.Date,
+                    Comment = archivedMark.Comment,
+                    SignatureOfTeacher = archivedMark.SignatureOfTeacher,
+                    HistoryOfMark = archivedMark.HistoryOfMark,
+                    // Флаг отметки обязан совпадать с флагом занятия текущей группы
+                    FlagF = candidates[position.Rank].FlagF,
+                    // Размещающие поля — из группы восстановления: архивная отметка
+                    // могла быть создана до перевода курсанта между институтами
+                    InstituteID = group.InstituteID,
+                    SubjectID = archivedMark.SubjectID,
+                    GroupID = group.GroupID,
+                    LessonID = candidates[position.Rank].LessonID,
+                    TypeOfExerciseID = archivedMark.TypeOfExerciseID,
+                    DepartmentID = archivedMark.DepartmentID,
+                    SpecialityID = group.SpecialityID,
+                    ThemeID = archivedMark.ThemeID,
+                    StudentID = student.StudentID
+                });
+
+                marksRestored++;
+            }
+
+            // --- Итоговые отметки ---
+            var archivedStatementMarks = await _context.StatementMarkArhives
+                .Where(m => m.StudentArhiveID == archived.StudentArhiveID)
+                .OrderBy(m => m.StatementMarkArhiveID)
+                .ToListAsync();
+
+            var archiveStatementLessonIDs = archivedStatementMarks.Select(m => m.StatementLessonID).Distinct().ToList();
+            var archiveStatementLessons = await _context.StatementLessonArhives
+                .Where(sl => archiveStatementLessonIDs.Contains(sl.StatementLessonArhiveID))
+                .ToListAsync();
+
+            var archiveStatementLessonByID = archiveStatementLessons.ToDictionary(sl => sl.StatementLessonArhiveID);
+
+            var statementLessonsByKey = (await _context.StatementLessons
+                    .Where(sl => sl.GroupID == group.GroupID)
+                    .OrderBy(sl => sl.StatementLessonID)
+                    .ToListAsync())
+                .GroupBy(sl => (sl.Date, sl.TypeOfExerciseID))
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var statementRanks = new Dictionary<int, int>();
+
+            foreach (var groupByKey in archiveStatementLessons.GroupBy(sl => (sl.Date, sl.TypeOfExerciseID)))
+            {
+                int rank = 0;
+                foreach (var archiveStatementLesson in groupByKey.OrderBy(sl => sl.StatementLessonArhiveID))
+                {
+                    statementRanks[archiveStatementLesson.StatementLessonArhiveID] = rank++;
+                }
+            }
+
+            int statementRestored = 0, statementSkipped = 0;
+
+            foreach (var archivedStatementMark in archivedStatementMarks)
+            {
+                if (!archiveStatementLessonByID.TryGetValue(archivedStatementMark.StatementLessonID, out var archiveStatementLesson) ||
+                    !statementLessonsByKey.TryGetValue((archiveStatementLesson.Date, archiveStatementLesson.TypeOfExerciseID), out var candidates) ||
+                    !statementRanks.TryGetValue(archiveStatementLesson.StatementLessonArhiveID, out int statementRank) ||
+                    statementRank >= candidates.Count)
+                {
+                    statementSkipped++;
+                    continue;
+                }
+
+                _context.StatementMarks.Add(new StatementMark
+                {
+                    Value = archivedStatementMark.Value,
+                    Date = archivedStatementMark.Date,
+                    Comment = archivedStatementMark.Comment,
+                    SignatureOfTeacher = archivedStatementMark.SignatureOfTeacher,
+                    HistoryOfMark = archivedStatementMark.HistoryOfMark,
+                    InstituteID = group.InstituteID,
+                    SpecialityID = group.SpecialityID,
+                    GroupID = group.GroupID,
+                    TypeOfExerciseID = archivedStatementMark.TypeOfExerciseID,
+                    StatementLessonID = candidates[statementRank].StatementLessonID,
+                    StudentID = student.StudentID
+                });
+
+                statementRestored++;
+            }
+
+            // Полная синхронизация с журналом группы: восстановленных отметок может
+            // не хватать на все занятия (например, занятия созданы после архивации).
+            // Пустые отметки создаются по образцу остальных курсантов группы.
+            // Сохраняем заранее: сервис проверяет существующие отметки запросом к БД
+            await _context.SaveChangesAsync();
+            await StudentPlacementService.CreatePlaceholderMarksAsync(_context, student.StudentID, group.GroupID);
+
+            // Копия курсанта из архива удаляется: человек возвращён в рабочие таблицы.
+            // Общие записи архива группы (архивные занятия, журналы) остаются —
+            // по ним могут быть восстановлены другие курсанты той же группы
+            _context.MarkArhives.RemoveRange(archivedMarks);
+            _context.StatementMarkArhives.RemoveRange(archivedStatementMarks);
+            _context.StudentArhives.Remove(archived);
+
+            await _context.SaveChangesAsync();
+
+            return new RestoreResult
+            {
+                StudentID = student.StudentID,
+                MarksRestored = marksRestored,
+                MarksSkipped = marksSkipped,
+                StatementRestored = statementRestored,
+                StatementSkipped = statementSkipped
+            };
+        }
+
+        private class RestoreResult
+        {
+            public int StudentID { get; set; }
+            public int MarksRestored { get; set; }
+            public int MarksSkipped { get; set; }
+            public int StatementRestored { get; set; }
+            public int StatementSkipped { get; set; }
         }
 
         // ============================================================

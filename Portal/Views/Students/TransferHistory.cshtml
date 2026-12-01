@@ -74,6 +74,13 @@
                         </h3>
                         <div class="card-tools">
                             <span class="badge badge-secondary">@transfer.Date.ToShortDateString()</span>
+                            @if ((User.IsInRole("SuperAdmin") || User.IsInRole("ANB-UMCH")) && Model.Student.GroupID == transfer.NewGroupID)
+                            {
+                                <a class="btn bg-success btn-sm ml-2" asp-controller="Students" asp-action="TransferBack" asp-route-id="@transfer.TransferID"
+                                   title="Вернуть курсанта в группу «@transfer.OldGroupName» с восстановлением отметок">
+                                    <i class="fas fa-undo-alt"></i> Вернуть
+                                </a>
+                            }
                             <button type="button" class="btn btn-tool" data-card-widget="collapse">
                                 <i class="fas fa-minus"></i>
                             </button>
