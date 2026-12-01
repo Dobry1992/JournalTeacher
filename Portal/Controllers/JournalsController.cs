@@ -292,6 +292,31 @@ namespace Portal
         private Task<bool> IsSimpleJournalAsync(int groupID, int subjectID) =>
             _context.Journals.AnyAsync(j => j.GroupID == groupID && j.SubjectID == subjectID && j.IsSystem);
 
+        // Переключатель режима МРСО для журнала (группа + предмет):
+        // simple=true - не применять модульно-рейтинговую систему (сквозное выставление),
+        // simple=false - вернуть журнал в МРСО.
+        [Authorize(Roles = "SuperAdmin,ANB-UMCH")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ToggleSimple(int GroupID, int SubjectID, bool simple, string subgroup = null)
+        {
+            var journals = await _context.Journals
+                .Where(j => j.GroupID == GroupID && j.SubjectID == SubjectID)
+                .ToListAsync();
+
+            if (!journals.Any())
+                return NotFound("Журнал не найден.");
+
+            foreach (var journal in journals)
+                journal.IsSystem = simple;
+
+            await _context.SaveChangesAsync();
+
+            return simple
+                ? RedirectToAction(nameof(SimpleJournal), new { GroupID, SubjectID, subgroup })
+                : RedirectToAction(nameof(AdjustedJournal), new { GroupID, SubjectID, subgroup });
+        }
+
         public async Task<IActionResult> SimpleJournal(int GroupID, int SubjectID, string subgroup = null)
         {
             var group = await _context.Groups.FindAsync(GroupID);

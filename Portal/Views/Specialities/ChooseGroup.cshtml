@@ -10,7 +10,7 @@
 
 <section class="content-header">
     <div class="container-fluid">
-        <h3 class="text-gray headGroup text-left mb-3">Журнал итоговых отметок группы</h3>
+        <h3 class="text-left mb-3 bg-gray-light headGroup p-2 rounded">Журнал итоговых отметок группы</h3>
     </div>
 </section>
 @foreach (var item in Model)
@@ -22,7 +22,7 @@
         <section class="content">
             <div class="container-fluid">
                 <h4 class="mb-3 text-center bg-@colors[i] headGroup p-2 rounded">Специальность: @Html.DisplayFor(modelItem => item.Name), срок обучения: @Html.DisplayFor(modelItem => item.TimeOFStudy) мес.</h4>
-                <div class="d-flex flex-row">
+                <div class="d-flex flex-row flex-wrap">
                     @foreach (var groupItem in item.Groups)
                     {
                         @if (groupItem.DateExit > DateTime.Now)

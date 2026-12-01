@@ -42,7 +42,7 @@ else if (Model.HasAccess)
     <div class="container-fluid mt-3">
         <div class="card">
             <div class="card-body">
-                <h6 class="text-center mb-4 bg-info p-2 rounded text-white">
+                <h6 class="text-center mb-4 bg-info p-2 rounded" style="color:#0a3d47;">
                     Группа: @Model.Group.Name | Предмет: @Model.Subject.Name
                     @if (Model.HasSubgroups && !string.IsNullOrEmpty(Model.Subgroup))
                     {
@@ -78,6 +78,20 @@ else if (Model.HasAccess)
                                 </a>
                             }
                         </div>
+                    }
+                    @if (User.IsInRole("SuperAdmin") || User.IsInRole("ANB-UMCH"))
+                    {
+                        <form method="post" asp-action="ToggleSimple" class="d-inline ml-auto">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="GroupID" value="@Model.Group.GroupID" />
+                            <input type="hidden" name="SubjectID" value="@Model.Subject.SubjectID" />
+                            <input type="hidden" name="subgroup" value="@Model.Subgroup" />
+                            <input type="hidden" name="simple" value="false" />
+                            <button type="submit" class="btn btn-outline-primary mr-2 btn-sm"
+                                    onclick="return confirm('Вернуть журнал в модульно-рейтинговую систему?');">
+                                Применять МРСО
+                            </button>
+                        </form>
                     }
                 </div>
 

@@ -114,6 +114,18 @@ else
                         </a>
                     }
 
+                    <form method="post" asp-action="ToggleSimple" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="GroupID" value="@Model.Group.GroupID" />
+                        <input type="hidden" name="SubjectID" value="@Model.Subject.SubjectID" />
+                        <input type="hidden" name="subgroup" value="@Model.Subgroup" />
+                        <input type="hidden" name="simple" value="true" />
+                        <button type="submit" class="btn btn-outline-primary mr-2 btn-sm"
+                                onclick="return confirm('Отключить МРСО для этого журнала? Отметки будут выставляться сквозным способом без правил оценивания.');">
+                            Не применять МРСО
+                        </button>
+                    </form>
+
                     <button id="collapseToggleBtn" class="btn btn-outline-secondary ml-auto btn-sm">
                         Скрыть занятия и отметки
                     </button>

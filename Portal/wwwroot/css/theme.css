@@ -401,12 +401,22 @@ body {
     background: linear-gradient(135deg, #1f4e8c, #3d7bd0) !important;
 }
 
+/* используется в палитрах плиток (bg-indigo) - в Bootstrap такой утилиты нет */
+.bg-indigo {
+    background: linear-gradient(135deg, #3f3d8f, #6f6ad0) !important;
+}
+
 .headGroup {
     color: #fff;
 }
 
 .headGroup.bg-warning {
     color: #5b4408;
+}
+
+/* на светлых bg-info белый читается плохо - красим тёмным */
+.headGroup.bg-info {
+    color: #0a3d47;
 }
 
 /* ---------- плитки групп/предметов (главная, выбор группы/предмета, аналитика, архив) ---------- */
@@ -423,11 +433,17 @@ a.groups span {
     color: inherit;
 }
 
-/* жёлтая плитка тёмная и сама по себе, и при явном text-white внутри */
+/* светлые плитки (warning/info): тёмный текст, в том числе при явном text-white внутри */
 a.groups.bg-warning,
 a.groups.bg-warning .text-white,
 a.groups.bg-warning.text-white {
     color: #5b4408 !important;
+}
+
+a.groups.bg-info,
+a.groups.bg-info .text-white,
+a.groups.bg-info.text-white {
+    color: #0a3d47 !important;
 }
 
 a.groups:hover,
@@ -440,6 +456,11 @@ a.groups:focus {
 a.groups.bg-warning:hover,
 a.groups.bg-warning:focus {
     color: #5b4408 !important;
+}
+
+a.groups.bg-info:hover,
+a.groups.bg-info:focus {
+    color: #0a3d47 !important;
 }
 
 /* унаследованные из AdminLTE фоны, отсутствующие в Bootstrap */
