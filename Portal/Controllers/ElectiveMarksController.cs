@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.DirectoryServices.AccountManagement;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -11,6 +10,7 @@ using Portal.Data;
 using Portal.Models;
 using Portal.Models.Elective;
 using Portal.Repository;
+using Portal.Services;
 using Portal.ViewModel.Elective;
 
 namespace Portal.Controllers
@@ -18,10 +18,12 @@ namespace Portal.Controllers
     public class ElectiveMarksController : Controller
     {
         private readonly AcademyContext _context;
+        private readonly UserNameService _userNameService;
 
-        public ElectiveMarksController(AcademyContext context)
+        public ElectiveMarksController(AcademyContext context, UserNameService userNameService)
         {
             _context = context;
+            _userNameService = userNameService;
         }
 
         [Authorize(Roles = "SuperAdmin, ANB-UMCH")]
@@ -83,24 +85,8 @@ namespace Portal.Controllers
                 return NotFound();
             }
 
-            string teacher = "";
-            var username = User.Identity.Name;
-            using (var context = new PrincipalContext(ContextType.Domain, AD.root))
-            {
-                try
-                {
-                    var user = UserPrincipal.FindByIdentity(context, username);
-
-                    if (user != null)
-                    {
-                        teacher = user.DisplayName;
-                    }
-                }
-                catch
-                {
-                    teacher = username;
-                }
-            }
+            // UserNameService: DisplayName из AD с кешем, при неудаче - доменный логин
+            string teacher = _userNameService.GetDisplayName();
 
             var electiveMark = await _context.ElectiveMarks.FindAsync(id);
             var lesson = await _context.ElectiveLessons.FindAsync(electiveMark.ElectiveLessonID);
@@ -133,42 +119,40 @@ namespace Portal.Controllers
             var theme = await _context.ElectiveThemes.FindAsync(lesson.ElectiveThemeID);
             var elective = await _context.Electives.FindAsync(theme.ElectiveID);
 
-            string teacher = "";
-            var username = User.Identity.Name;
-            using (var context = new PrincipalContext(ContextType.Domain, AD.root))
-            {
-                try
-                {
-                    var user = UserPrincipal.FindByIdentity(context, username);
-
-                    if (user != null)
-                    {
-                        teacher = user.DisplayName;
-                    }
-                }
-                catch
-                {
-                    teacher = username;
-                }
-            }
+            // См. MarksController: имя оператора через UserNameService, пустых подписей не будет
+            string teacher = _userNameService.GetDisplayName();
 
             if (ModelState.IsValid)
             {
                 try
                 {
+                    // история дозаписывается к значению из базы (как в Marks/Edit):
+                    // скрытое поле формы может устареть и стереть накопленную историю
+                    var persistedMark = await _context.ElectiveMarks.FindAsync(electiveMark.ElectiveMarkID);
+                    if (persistedMark == null)
+                        return NotFound();
+
+                    persistedMark.Value = electiveMark.Value;
+                    persistedMark.Date = electiveMark.Date;
+                    persistedMark.Comment = electiveMark.Comment;
+                    persistedMark.FlagF = electiveMark.FlagF;
+                    persistedMark.ElectiveLessonID = electiveMark.ElectiveLessonID;
+                    persistedMark.StudentID = electiveMark.StudentID;
+
+                    string signature = teacher;
                     if (User.IsInRole("ICDA-writer") || User.IsInRole("K-8Writer"))
                     {
-                        electiveMark.HistoryOfMark += electiveMark.Value + " - " + DateTime.Now.ToShortDateString() + " - " + electiveMark.SignatureOfTeacher + "</br>";
-                        _context.ElectiveMarks.Update(electiveMark);
-                        await _context.SaveChangesAsync();
+                        // писатели подписывают выбранного преподавателя; если не выбран - текущий AD
+                        signature = !string.IsNullOrWhiteSpace(electiveMark.SignatureOfTeacher)
+                            ? electiveMark.SignatureOfTeacher
+                            : teacher;
                     }
-                    else
-                    {
-                        electiveMark.SignatureOfTeacher = teacher;
-                        electiveMark.HistoryOfMark += electiveMark.Value + " - " + DateTime.Now.ToShortDateString() + " - " + teacher + "</br>";
-                        _context.ElectiveMarks.Update(electiveMark);
-                        await _context.SaveChangesAsync();
-                    }
+                    persistedMark.SignatureOfTeacher = signature;
+
+                    persistedMark.HistoryOfMark = (persistedMark.HistoryOfMark ?? string.Empty) +
+                        persistedMark.Value + " - " + DateTime.Now.ToShortDateString() + " - " + signature + "</br>";
+
+                    await _context.SaveChangesAsync();
                 }
                 catch (DbUpdateConcurrencyException)
                 {

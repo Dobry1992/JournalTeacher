@@ -139,6 +139,10 @@ namespace Portal.Controllers
             // счётчик корректировок берём из сохранённой отметки, а не из формы
             mark.ChangeCounter = persistedMark.ChangeCounter;
 
+            // история тоже дописывается к значению из базы: устаревшее скрытое
+            // поле формы или меню может прийти пустым и стёреть историю
+            mark.HistoryOfMark = persistedMark.HistoryOfMark;
+
             string teacher = _userNameService.GetDisplayName();
             bool isWriter = User.IsInRole("ICDA-writer") || User.IsInRole("K-8Writer");
 
@@ -148,7 +152,8 @@ namespace Portal.Controllers
                 // преподаватель из списка не выбран - подпись текущим AD-именем
                 mark.SignatureOfTeacher = teacher;
 
-            if (!string.IsNullOrWhiteSpace(mark.HistoryOfMark))
+            // как в исходной версии: событие пишется на каждое сохранение отметки
+            // (первичная выставление и корректировки), фильтра по истории нет
             {
                 var subject = await _context.Subjects.FindAsync(mark.SubjectID);
                 var theme = await _context.Themes.FindAsync(mark.ThemeID);
@@ -161,8 +166,10 @@ namespace Portal.Controllers
                     var e = new Event
                     {
                         Date = DateTime.Now,
-                        Teacher = mark.SignatureOfTeacher,
-                        Log = $"Изменение отметки от {mark.Date:dd.MM.yyyy}, предмет: {subject.Name}, тема: {theme.Name}, тип занятия: {type.Name}, курсант/слушатель: {student.LastName} {student.Name[0]}.{student.Surname[0]}. группа: {group.Name}"
+                        // в Events фиксируется оператор (доменный пользователь),
+                        // а не подпись: у writer-ролей подпись - выбранный преподаватель
+                        Teacher = teacher,
+                        Log = $"Выставление/изменение отметки от {mark.Date:dd.MM.yyyy}, предмет: {subject.Name}, тема: {theme.Name}, тип занятия: {type.Name}, курсант/слушатель: {student.LastName} {student.Name[0]}.{student.Surname[0]}. группа: {group.Name}"
                     };
                     _context.Events.Add(e);
                     await _context.SaveChangesAsync();
@@ -476,17 +483,33 @@ namespace Portal.Controllers
                 return View(mark);
             }
 
+            // история и счётчик - из базы (см. Edit), чтобы дозапись шла поверх
+            // сохранённой истории, а не заменяла присланное формой
+            var persistedMark = await _context.Marks.AsNoTracking()
+                .FirstOrDefaultAsync(m => m.MarkID == MarkID);
+
+            if (persistedMark == null)
+                return NotFound();
+
+            mark.HistoryOfMark = persistedMark.HistoryOfMark;
+            mark.ChangeCounter = persistedMark.ChangeCounter;
+
+            // имя оператора нужно для журнала событий: SuperAdmin вправе вписать
+            // любую подпись, но событие должно содержать именно действовавшее лицо
+            string operatorName = _userNameService.GetDisplayName();
             string teacher = "";
             if (User.IsInRole("SuperAdmin"))
             {
                 teacher = mark.SignatureOfTeacher;
+                if (string.IsNullOrWhiteSpace(teacher))
+                    teacher = operatorName;
             }
             else
             {
-                teacher = _userNameService.GetDisplayName();
+                teacher = operatorName;
             }
 
-            if (!string.IsNullOrWhiteSpace(mark.HistoryOfMark))
+            // событие пишется на каждое сохранение отметки, см. Edit
             {
                 var subject = await _context.Subjects.FindAsync(mark.SubjectID);
                 var theme = await _context.Themes.FindAsync(mark.ThemeID);
@@ -499,8 +522,8 @@ namespace Portal.Controllers
                     var e = new Event
                     {
                         Date = DateTime.Now,
-                        Teacher = teacher,
-                        Log = $"Изменение отметки от {mark.Date:dd.MM.yyyy}, предмет: {subject.Name}, тема: {theme.Name}, тип занятия: {type.Name}, курсант/слушатель: {student.LastName} {student.Name[0]}.{student.Surname[0]}. группа: {group.Name}"
+                        Teacher = operatorName,
+                        Log = $"Выставление/изменение отметки от {mark.Date:dd.MM.yyyy}, предмет: {subject.Name}, тема: {theme.Name}, тип занятия: {type.Name}, курсант/слушатель: {student.LastName} {student.Name[0]}.{student.Surname[0]}. группа: {group.Name}"
                     };
                     _context.Events.Add(e);
                     await _context.SaveChangesAsync();
@@ -1055,6 +1078,31 @@ namespace Portal.Controllers
             persistedMark.SignatureOfTeacher = isWriter && !string.IsNullOrWhiteSpace(SignatureOfTeacher)
                 ? SignatureOfTeacher.Trim()
                 : _userNameService.GetDisplayName();
+
+            // Как в обычном Edit: изменение не перезаписывает ячейку, а дозаписывается
+            // в историю (tooltip «История»)
+            persistedMark.HistoryOfMark = (persistedMark.HistoryOfMark ?? string.Empty) +
+                $"{persistedMark.Value} - {DateTime.Now:dd.MM.yyyy} - {persistedMark.SignatureOfTeacher}</br>";
+
+            // событие пишется на каждое сохранение (первичная выставление и
+            // корректировки), см. Edit
+            {
+                var subject = await _context.Subjects.FindAsync(persistedMark.SubjectID);
+                var theme = await _context.Themes.FindAsync(persistedMark.ThemeID);
+                var type = await _context.Types.FindAsync(persistedMark.TypeOfExerciseID);
+                var student = await _context.Students.FindAsync(persistedMark.StudentID);
+                var group = await _context.Groups.FindAsync(persistedMark.GroupID);
+
+                if (subject != null && theme != null && type != null && student != null && group != null)
+                {
+                    _context.Events.Add(new Event
+                    {
+                        Date = DateTime.Now,
+                        Teacher = _userNameService.GetDisplayName(),
+                        Log = $"Выставление/изменение отметки от {persistedMark.Date:dd.MM.yyyy}, предмет: {subject.Name}, тема: {theme.Name}, тип занятия: {type.Name}, курсант/слушатель: {student.LastName} {student.Name[0]}.{student.Surname[0]}. группа: {group.Name}"
+                    });
+                }
+            }
 
             try
             {

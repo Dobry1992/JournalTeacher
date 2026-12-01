@@ -16,9 +16,14 @@ $(function () {
     var current = null;
     var $msg = null;
     var $saveBtn = null;
+    var popperInstance = null;
 
     function closeMenu() {
         $menu.hide();
+        if (popperInstance) {
+            popperInstance.destroy();
+            popperInstance = null;
+        }
         current = null;
     }
 
@@ -98,6 +103,10 @@ $(function () {
         }
         if ($saveBtn) {
             $saveBtn.prop('disabled', false);
+        }
+        // текст ошибки сделал меню выше - пересчитываем место, чтобы низ не ушёл за экран
+        if (popperInstance) {
+            popperInstance.update();
         }
     }
 
@@ -226,6 +235,11 @@ $(function () {
 
         $menu.empty();
 
+        // Заголовок в цвет темы AdminLTE, чтобы меню не выглядело «просто белым»
+        $menu.append($('<div class="mark-context-menu-header"></div>')
+            .append('<i class="fas fa-pen mr-1"></i>')
+            .append('Выставление отметки'));
+
         // Выбор отметки
         var $sel = $('<select class="form-control form-control-sm"></select>');
         $.each(values, function (_, v) {
@@ -269,16 +283,17 @@ $(function () {
         // Замечание преподавателя
         var $cmt = $('<textarea class="form-control form-control-sm" rows="2" placeholder="Замечание преподавателя"></textarea>');
         $cmt.val(data.comment || '');
-        $menu.append($('<div class="px-2 pt-2"></div>').append($cmt));
+        // pb-2: синее свечение фокуса не должно наползать на подвал с кнопками
+        $menu.append($('<div class="px-2 pt-2 pb-2"></div>').append($cmt));
 
         // Сообщение о ошибке заполнения
-        var $err = $('<div class="text-danger small px-2 d-none"></div>');
+        var $err = $('<div class="alert alert-danger small mx-2 mt-2 mb-0 py-1 d-none"></div>');
         $menu.append($err);
 
         // Кнопки
-        var $buttons = $('<div class="d-flex justify-content-between px-2 py-2"></div>');
+        var $buttons = $('<div class="d-flex justify-content-between px-2 py-2 mark-menu-footer"></div>');
         var $save = $('<button type="button" class="btn btn-primary btn-sm">Выставить</button>');
-        var $close = $('<button type="button" class="btn btn-outline-secondary btn-sm ml-2">Закрыть</button>');
+        var $close = $('<button type="button" class="btn btn-outline-light btn-sm ml-2">Закрыть</button>');
 
         $save.on('click', function () {
             var value = $sel.val();
@@ -299,22 +314,43 @@ $(function () {
         $msg = $err;
         $saveBtn = $save;
 
-        // Позиционирование рядом с ячейкой, при нехватке места - вверх/влево
-        $menu.css({ top: 0, left: 0 }).show();
-        var rect = cell.getBoundingClientRect();
-        var menuWidth = $menu.outerWidth();
-        var menuHeight = $menu.outerHeight();
-        var top = rect.bottom + 2;
-        var left = rect.left;
+        // Позиционирование рядом с ячейкой через Popper (плагин из bootstrap.bundle,
+        // на котором построены dropdown у AdminLTE): он сам считает место меню,
+        // переносит его вверх/влево у краёв окна и не даёт залезть под
+        // фиксированные панели навигации и подвала
+        $menu.show();
 
-        if (top + menuHeight > $(window).height() - 8) {
-            top = Math.max(8, rect.top - menuHeight - 2);
-        }
-        if (left + menuWidth > $(window).width() - 8) {
-            left = Math.max(8, $(window).width() - menuWidth - 8);
+        if (popperInstance) {
+            popperInstance.destroy();
+            popperInstance = null;
         }
 
-        $menu.css({ top: top, left: left });
+        if (window.Popper) {
+            popperInstance = new Popper(cell, $menu[0], {
+                placement: 'bottom-start',
+                positionFixed: true,
+                modifiers: {
+                    preventOverflow: {
+                        boundariesElement: 'viewport',
+                        padding: { top: 60, bottom: 55, left: 8, right: 8 }
+                    },
+                    flip: { behavior: ['bottom-start', 'top-start', 'bottom-end', 'top-end'] }
+                }
+            });
+        } else {
+            // запасной ручной расчёт, если Popper не загрузился
+            $menu.css({ top: 0, left: 0 });
+            var rect = cell.getBoundingClientRect();
+            var top = rect.bottom + 2;
+            var left = rect.left;
+            if (top + $menu.outerHeight() > $(window).height() - 8) {
+                top = Math.max(8, rect.top - $menu.outerHeight() - 2);
+            }
+            if (left + $menu.outerWidth() > $(window).width() - 8) {
+                left = Math.max(8, $(window).width() - $menu.outerWidth() - 8);
+            }
+            $menu.css({ top: top, left: left });
+        }
     }
 
     $cells.on('click', function (e) {
@@ -345,6 +381,8 @@ $(function () {
         }
     });
 
-    // При прокрутке журнала меню удобнее закрыть
-    $(window).on('scroll resize', closeMenu);
+    // При прокрутке любого контейнера (окно, горизонтальный скролл таблицы
+    // журнала) меню закрывают, иначе оно остаётся висеть в стороне от ячейки
+    document.addEventListener('scroll', closeMenu, true);
+    $(window).on('resize', closeMenu);
 });

@@ -1095,10 +1095,57 @@ namespace Portal
             journalLessons.AddRange(statLessons);
             journalMarks.AddRange(statMarks);
 
+            // Пары «отметка -> колонка» в представлении позиционные: ячейки по
+            // курсанту идут в порядке JournalMarks, колонки - в порядке JournalLessons.
+            // Сортировка каждого списка «по дате» по отдельности рассинхронизировала
+            // их, когда занятия попадают в один день (при равных датах порядок
+            // в списках отличался). Теперь оба списка упорядочены по единому рангу: реальные
+            // занятия - (Date, LessonID), колонки средних - сразу за последним
+            // простым занятием своего флага (перед ЭКЗ)
+
+            var orderedLessons = lessons
+                .OrderBy(l => l.Date)
+                .ThenBy(l => l.LessonID)
+                .ToList();
+
+            var lessonPositions = new Dictionary<int, int>();
+            for (int i = 0; i < orderedLessons.Count; i++)
+            {
+                lessonPositions[orderedLessons[i].LessonID] = i;
+            }
+
+            // ранг средней колонки/ячейки: позиция последнего простого занятия флага
+            var statRanks = new Dictionary<int, double>();
+            foreach (var flagGroup in lessonsByFlag)
+            {
+                int lastSimpleLessonID = flagGroup.Value[^1].LessonID;
+                if (lessonPositions.TryGetValue(lastSimpleLessonID, out int pos))
+                {
+                    statRanks[flagGroup.Key] = pos + 0.5;
+                }
+            }
+
+            double LessonRank(JournalLessons jl)
+            {
+                if (jl.Lesson.LessonID == 0)
+                    return statRanks.TryGetValue(jl.Lesson.FlagF, out double r) ? r : orderedLessons.Count + 1;
+                return lessonPositions.TryGetValue(jl.Lesson.LessonID, out int p) ? p : orderedLessons.Count + 2;
+            }
+
+            double MarkRank(JournalMarks jm)
+            {
+                if (jm.Mark.MarkID == 0)
+                    return statRanks.TryGetValue(jm.Mark.FlagF, out double r) ? r : orderedLessons.Count + 1;
+                return lessonPositions.TryGetValue(jm.Mark.LessonID, out int p) ? p : orderedLessons.Count + 2;
+            }
+
+            journalLessons = journalLessons.OrderBy(LessonRank).ToList();
+            journalMarks = journalMarks.OrderBy(MarkRank).ToList();
+
             var journalViewModel = new JournalViewModel
             {
-                JournalMarks = journalMarks.OrderBy(m => m.Mark.Date).ToList(),
-                JournalLessons = journalLessons.OrderBy(l => l.Lesson.Date).ToList(),
+                JournalMarks = journalMarks,
+                JournalLessons = journalLessons,
                 Students = students,
                 Department = department,
                 Subject = subject,

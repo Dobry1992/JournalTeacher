@@ -507,13 +507,90 @@ span {
 .table th.col-fixed-2 { min-width: var(--col2-width); width: var(--col2-width); }
 .table thead th.col-fixed-1, .table thead th.col-fixed-2 { top: 0; z-index: 6; }
 
-/* Контекстное меню быстрой выставления отметки в журнале */
+/* Контекстное меню быстрой выставления отметки в журнале:
+   полупрозрачный тёмный фон в стиле всплывающей подсказки */
 .mark-context-menu {
-    max-height: 340px;
+    max-height: 380px;
     overflow-y: auto;
-    min-width: 240px;
+    min-width: 260px;
     position: fixed;
     z-index: 2050;
+    border: 0;
+    border-radius: .5rem;
+    padding: 0;
+    background: rgba(33, 37, 41, 0.88);
+    color: #fff;
+    font-size: .85rem;
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .08);
+}
+
+.mark-context-menu .mark-context-menu-header {
+    background: rgba(0, 0, 0, 0.25);
+    color: #fff;
+    font-size: .8rem;
+    font-weight: 600;
+    letter-spacing: .03em;
+    padding: .45rem .75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, .15);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.mark-context-menu .form-control {
+    border-radius: .35rem;
+    font-size: .85rem;
+    border-color: rgba(255, 255, 255, .25);
+    background-color: rgba(255, 255, 255, .12);
+    color: #fff;
+}
+
+.mark-context-menu .form-control:focus {
+    background-color: rgba(255, 255, 255, .18);
+    border-color: rgba(120, 180, 255, .9);
+    color: #fff;
+    box-shadow: 0 0 0 .18rem rgba(13, 110, 253, .4);
+}
+
+.mark-context-menu .form-control::placeholder {
+    color: rgba(255, 255, 255, .55);
+}
+
+/* Bootstrap рисует стрелку select тёмной SVG-картинкой - меняем на светлую,
+   цвет фона при этом остаётся от rules выше (background-color) */
+.mark-context-menu select.form-control {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23ffffff' stroke-opacity='0.7' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right .75rem center;
+    background-size: 12px 12px;
+}
+
+/* список вариантов в открытом select - в тон меню */
+.mark-context-menu select.form-control option {
+    background: #2b3035;
+    color: #fff;
+}
+
+.mark-context-menu .small.text-muted {
+    color: rgba(255, 255, 255, .7) !important;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    font-size: .68rem;
+    font-weight: 600;
+    padding-left: .75rem;
+}
+
+.mark-context-menu .mark-menu-footer {
+    border-top: 1px solid rgba(255, 255, 255, .15);
+    background: rgba(0, 0, 0, 0.2);
+    border-bottom-left-radius: .5rem;
+    border-bottom-right-radius: .5rem;
+}
+
+.mark-context-menu .alert-danger {
+    background: rgba(220, 53, 69, .85);
+    border: 0;
+    color: #fff;
 }
 
 .mark-context-menu .dropdown-item {

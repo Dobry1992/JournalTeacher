@@ -1,5 +1,4 @@
 ﻿using System;
-using System.DirectoryServices.AccountManagement;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -8,16 +7,19 @@ using Microsoft.EntityFrameworkCore;
 using Portal.Data;
 using Portal.Models;
 using Portal.Repository;
+using Portal.Services;
 
 namespace Portal
 {
     public class StatementMarksController : Controller
     {
         private readonly AcademyContext _context;
+        private readonly UserNameService _userNameService;
 
-        public StatementMarksController(AcademyContext context)
+        public StatementMarksController(AcademyContext context, UserNameService userNameService)
         {
             _context = context;
+            _userNameService = userNameService;
         }
 
         [Authorize(Roles = "SuperAdmin, ANB-UMCH")]
@@ -65,24 +67,10 @@ namespace Portal
                 return NotFound();
             }
 
-            string teacher = "";
-            var username = User.Identity.Name;
-            using (var context = new PrincipalContext(ContextType.Domain, AD.root))
-            {
-                try
-                {
-                    var user = UserPrincipal.FindByIdentity(context, username);
-
-                    if (user != null)
-                    {
-                        teacher = user.DisplayName;
-                    }
-                }
-                catch
-                {
-                    teacher = username;
-                }
-            }
+            // UserNameService берёт DisplayName из AD с кешем, а при неудаче -
+            // доменный логин; ручной поиск оставлял teacher пустым, если в AD
+            // ничего не нашлось, и в Events попадала пустая строка
+            string teacher = _userNameService.GetDisplayName();
 
             if (statementMark.HistoryOfMark != null)
             {
@@ -91,11 +79,13 @@ namespace Portal
                 var group = await _context.Groups.FindAsync(statementMark.GroupID);
 
                 Event e = new();
-                e.Date = statementMark.Date;
+                e.Date = DateTime.Now;
                 e.Teacher = teacher;
                 e.Log = "Изменение отметки от " + statementMark.Date.ToShortDateString() + ", тип занятия: " + type.Name + ", курсант/слушатель: "
                     + student.LastName + " " + student.Name[0] + "." + student.Surname[0] + "." + ", группа: " + group.Name;
-                _context.Events.Update(e);
+                // новое событие именно добавляется: Update на записи с EventID=0
+                // пытался обновить несуществующую строку и событие терялось
+                _context.Events.Add(e);
             }
             await _context.SaveChangesAsync();
 
@@ -143,31 +133,16 @@ namespace Portal
                 return NotFound();
             }
 
-            string teacher = "";
-            var username = User.Identity.Name;
-            using (var context = new PrincipalContext(ContextType.Domain, AD.root))
-            {
-                try
-                {
-                    var user = UserPrincipal.FindByIdentity(context, username);
-
-                    if (user != null)
-                    {
-                        teacher = user.DisplayName;
-                    }
-                }
-                catch
-                {
-                    teacher = username;
-                }
-            }
+            // См. Edit: имя оператора берётся через UserNameService (AD DisplayName
+            // с кешем, при неудаче - доменный логин, но не пустая строка)
+            string teacher = _userNameService.GetDisplayName();
 
             var type = await _context.Types.FindAsync(statementMark.TypeOfExerciseID);
             var student = await _context.Students.FindAsync(statementMark.StudentID);
             var group = await _context.Groups.FindAsync(statementMark.GroupID);
 
             Event e = new();
-            e.Date = statementMark.Date;
+            e.Date = DateTime.Now;
             e.Teacher = teacher;
             e.Log = "Изменение отметки от " + statementMark.Date.ToShortDateString() + ", тип занятия: " + type.Name + ", курсант/слушатель: "
                 + student.LastName + " " + student.Name[0] + "." + student.Surname[0] + "." + ", группа: " + group.Name;
