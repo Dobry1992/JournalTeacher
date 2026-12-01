@@ -1,9 +1,9 @@
 ﻿.back {
-    background-image: url('/img/back.jpg'); /* путь к картинке */
-    background-size: 25%, cover; /* картинка растягивается на весь экран */
-    background-repeat: no-repeat; /* не повторяется */
-    background-position: center; /* выравнивание по центру */
-    background-attachment: fixed; /* фон фиксирован при скролле */
+    background-image: url('/img/back.jpg'); /* картинка-обои под контентом */
+    background-size: 25%, cover;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-attachment: fixed;
     background-color: white;
 }
 
@@ -68,12 +68,12 @@ body {
     opacity: 0.85;
 }
 
-.groups:hover {
-    transition: 1s !important;
-}
-
-.groups:not(:hover) {
-    transition: 1s !important;
+/* Плитки групп/предметов: мягкая акцентная обводка в стиле VS Code (#007acc) —
+   полупрозрачное кольцо + лёгкое свечение вместо жёсткой сплошной линии */
+.groups:hover,
+.groups:focus,
+.groups:active {
+    box-shadow: 0 0 0 3px rgba(0, 122, 204, .55), 0 0 16px 2px rgba(0, 122, 204, .35), 0 .75rem 1.5rem rgba(33, 37, 41, .25) !important;
 }
 
 .table-wrap {

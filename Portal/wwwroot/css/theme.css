@@ -1,0 +1,893 @@
+/* ============================================================
+   Светлая тема портала (замена AdminLTE)
+   Опирается на Bootstrap 4: переопределяет внешний вид,
+   не меняя разметку существующих страниц.
+   Подключается после bootstrap.min.css, до site.css.
+   ============================================================ */
+
+:root {
+    --th-bg: #f3f6fb;
+    --th-surface: #ffffff;
+    --th-border: #e3e9f2;
+    --th-text: #2d3a4d;
+    --th-muted: #7b8794;
+    --th-primary: #2f6fed;
+    --th-primary-dark: #1f5cd8;
+    --th-radius: 16px;
+    --th-shadow: 0 2px 14px rgba(20, 40, 80, .07);
+}
+
+/* ---------- каркас страницы ---------- */
+
+body {
+    background-color: var(--th-bg);
+    color: var(--th-text);
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+.wrapper {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.content-wrapper {
+    flex: 1 0 auto;
+}
+
+.content-header {
+    padding: .8rem 0 .1rem;
+}
+
+.content {
+    padding: .4rem .3rem 1rem;
+}
+
+.main-footer {
+    flex: 0 0 auto;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(255, 255, 255, .92);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--th-border);
+    padding: .5rem 1rem;
+    color: var(--th-muted);
+    font-size: .85rem;
+    z-index: 1030;
+}
+
+/* ---------- верхняя навигация ---------- */
+
+.app-navbar {
+    position: -webkit-sticky;
+    position: sticky;
+    top: 0;
+    z-index: 1040;
+    background: rgba(255, 255, 255, .92);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--th-border);
+    box-shadow: 0 2px 12px rgba(15, 34, 66, .06);
+    border-radius: 0 0 16px 16px;
+    padding: .4rem .5rem;
+    margin-bottom: 1rem;
+}
+
+.app-navbar .navbar-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    font-weight: 700;
+    color: #1e2a3a !important;
+    letter-spacing: .2px;
+    white-space: normal;
+    word-break: normal;
+    text-align: left;
+}
+
+.brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #2f6fed, #1f4fbf);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .95rem;
+    box-shadow: 0 4px 10px rgba(47, 111, 237, .35);
+    flex: 0 0 34px;
+}
+
+.app-navbar .nav-link {
+    color: #51606f;
+    border-radius: 9px;
+    padding: .45rem .8rem;
+    font-weight: 500;
+    transition: background-color .15s ease, color .15s ease;
+}
+
+.app-navbar .nav-link:hover {
+    background: #f1f5fb;
+    color: #1b56c9;
+}
+
+.app-navbar .nav-link.active-nav,
+.app-navbar .dropdown-toggle.active-nav {
+    background: #e8f0fe;
+    color: #1b56c9;
+}
+
+.app-navbar .dropdown-menu {
+    border: 1px solid var(--th-border);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(15, 34, 66, .16);
+    padding: .4rem;
+}
+
+.app-navbar .dropdown-item {
+    border-radius: 8px;
+    padding: .4rem .7rem;
+    color: #3c4a5a;
+    font-size: .92rem;
+}
+
+.app-navbar .dropdown-item:hover {
+    background: #f1f5fb;
+    color: #1b56c9;
+}
+
+.app-nav-cta {
+    border-radius: 10px;
+    font-weight: 600;
+    padding: .45rem 1rem;
+    box-shadow: 0 4px 12px rgba(47, 111, 237, .28);
+    background: #2f6fed;
+    border-color: #2f6fed;
+    white-space: nowrap;
+}
+
+.app-nav-cta:hover {
+    background: var(--th-primary-dark);
+    border-color: var(--th-primary-dark);
+}
+
+/* ---------- карточки ---------- */
+
+.card {
+    border: 0;
+    border-radius: var(--th-radius);
+    box-shadow: var(--th-shadow);
+    margin-bottom: 1rem;
+    background: var(--th-surface);
+}
+
+.card .card {
+    box-shadow: none;
+    border: 1px solid var(--th-border);
+}
+
+.card-header {
+    background: #fbfcfe;
+    border-bottom: 1px solid var(--th-border);
+    border-radius: var(--th-radius) var(--th-radius) 0 0 !important;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    padding: .8rem 1.1rem;
+    font-weight: 600;
+}
+
+.card-title {
+    margin: 0;
+    font-size: 1.05rem;
+    color: #243040;
+}
+
+.card-tools {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+}
+
+.card-tools .btn-tool {
+    background: transparent;
+    border: 0;
+    color: #6b7a8c;
+    border-radius: 8px;
+    padding: .2rem .55rem;
+    line-height: 1.6;
+    cursor: pointer;
+    transition: background-color .15s ease, color .15s ease;
+}
+
+.card-tools .btn-tool:hover {
+    background: #eef2f8;
+    color: var(--th-primary);
+}
+
+/* иконки на цветных шапках карточек — белые (на жёлтых — тёмные, светлых — обычные) */
+.card-header[class*="bg-"]:not(.bg-warning):not(.bg-light):not(.bg-white) .card-tools .btn-tool {
+    color: rgba(255, 255, 255, .8);
+}
+
+.card-header[class*="bg-"]:not(.bg-warning):not(.bg-light):not(.bg-white) .card-tools .btn-tool:hover {
+    background: rgba(255, 255, 255, .18);
+    color: #fff;
+}
+
+.card-header.bg-warning .card-tools .btn-tool {
+    color: rgba(91, 68, 8, .8);
+}
+
+.card-header.bg-warning .card-tools .btn-tool:hover {
+    background: rgba(91, 68, 8, .12);
+    color: #5b4408;
+}
+
+.card-footer {
+    background: #fbfcfe;
+    border-top: 1px solid var(--th-border);
+    border-radius: 0 0 var(--th-radius) var(--th-radius);
+}
+
+/* окрашенные и прозрачные шапки, а также содержимое, которое не должно
+   сжиматься флексом (встречается в аккордеонах и аналитике) */
+.border-transparent {
+    border-color: transparent !important;
+}
+
+.card-header > .card-body {
+    flex: 1 1 100%;
+}
+
+.card-header > .list-group {
+    width: 100%;
+}
+
+/* ---------- инфо-боксы (аналитика, архив) ---------- */
+
+.info-box {
+    display: flex;
+    background: var(--th-surface);
+    border: 1px solid var(--th-border);
+    border-radius: var(--th-radius);
+    box-shadow: var(--th-shadow);
+    min-height: 84px;
+    margin-bottom: 1rem;
+    overflow: hidden;
+}
+
+.info-box-icon {
+    width: 76px;
+    flex: 0 0 76px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.9rem;
+    color: #fff;
+    /* бликуем поверх плашечного bg-* из bootstrap */
+    background-image: linear-gradient(160deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 55%);
+}
+
+.info-box-icon[class^="bg-"],
+.info-box-icon[class*=" bg-"] {
+    color: #fff !important;
+}
+
+.info-box-icon.bg-warning {
+    color: #5b4408 !important;
+}
+
+.info-box-content {
+    flex: 1;
+    padding: .7rem 1rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+}
+
+.info-box-text {
+    text-transform: uppercase;
+    font-size: .72rem;
+    letter-spacing: .06em;
+    color: var(--th-muted);
+    font-weight: 600;
+}
+
+.info-box-number {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: #243040;
+    line-height: 1.15;
+}
+
+/* цветные info-box целиком (правые колонки на деталях группы/института/аналитике) */
+/* Bootstrap-утилиты bg-* красят фон, но не текст — возвращаем поведение AdminLTE */
+
+.bg-gray-dark {
+    background-color: #343a40 !important;
+    color: #fff !important;
+}
+
+.info-box[class*="bg-"]:not(.bg-white):not(.bg-warning) {
+    color: #fff;
+    border-color: transparent;
+}
+
+.info-box[class*="bg-"]:not(.bg-white):not(.bg-warning) .info-box-text,
+.info-box[class*="bg-"]:not(.bg-white):not(.bg-warning) .info-box-number,
+.info-box[class*="bg-"]:not(.bg-white):not(.bg-warning) .info-box-icon,
+.info-box[class*="bg-"]:not(.bg-white):not(.bg-warning) .btn-outline-light {
+    color: #fff;
+}
+
+/* утилиты Bootstrap-цвета для ссылок имеют !important — перебиваем на цветных плитках */
+.info-box[class*="bg-"]:not(.bg-white):not(.bg-warning) a {
+    color: #fff;
+}
+
+.info-box[class*="bg-"]:not(.bg-white):not(.bg-warning) a[class*="text-"] {
+    color: #fff !important;
+}
+
+.info-box[class*="bg-"]:not(.bg-white):not(.bg-warning) .btn-outline-light {
+    background-color: rgba(255, 255, 255, .14);
+}
+
+/* ховер — не инвертируем в белый фон: добавляем полупрозрачную подсветку, текст остаётся белым */
+.info-box[class*="bg-"]:not(.bg-white):not(.bg-warning) .btn-outline-light:hover {
+    color: #fff;
+    background-color: rgba(255, 255, 255, .3);
+}
+
+/* жёлтая плитка — тёмный текст */
+.info-box[class*="bg-"].bg-warning,
+.info-box[class*="bg-"].bg-warning .info-box-text,
+.info-box[class*="bg-"].bg-warning .info-box-number,
+.info-box[class*="bg-"].bg-warning .info-box-icon,
+.info-box[class*="bg-"].bg-warning .btn-outline-light,
+.info-box[class*="bg-"].bg-warning a[class*="text-"] {
+    color: #5b4408 !important;
+}
+
+    .info-box[class*="bg-"].bg-warning .btn-outline-light {
+        background-color: rgba(91, 68, 8, .1);
+    }
+
+.info-box.bg-warning .btn-outline-light:hover {
+    background-color: rgba(91, 68, 8, .22);
+}
+
+/* светлая плитка bg-white text-dark: иконка должна быть тёмной, а не белой */
+.info-box.bg-white .info-box-icon {
+    color: #243040;
+}
+
+/* ---------- заголовки блоков на главной (градиенты) ---------- */
+
+.bg-gradient-navy {
+    background: linear-gradient(135deg, #22364f, #43648f) !important;
+}
+
+.bg-gradient-olive {
+    background: linear-gradient(135deg, #4a6a3f, #7ba05b) !important;
+}
+
+.bg-gradient-lime {
+    background: linear-gradient(135deg, #4b8b2c, #8bc34a) !important;
+}
+
+.bg-gradient-teal {
+    background: linear-gradient(135deg, #1c7a75, #38b2ac) !important;
+}
+
+.bg-gradient-yellow {
+    background: linear-gradient(135deg, #b7791f, #f0b429) !important;
+}
+
+.bg-gradient-red {
+    background: linear-gradient(135deg, #c0392b, #e74c3c) !important;
+}
+
+.bg-gradient-blue {
+    background: linear-gradient(135deg, #1f4e8c, #3d7bd0) !important;
+}
+
+.headGroup {
+    color: #fff;
+}
+
+.headGroup.bg-warning {
+    color: #5b4408;
+}
+
+/* ---------- плитки групп/предметов (главная, выбор группы/предмета, аналитика, архив) ---------- */
+/* Bootstrap-утилиты bg-* не задают цвет текста (в отличие от AdminLTE) — фиксируем читаемость */
+
+a.groups {
+    color: #fff;
+    transition: transform .18s ease, box-shadow .18s ease !important;
+}
+
+a.groups h6,
+a.groups p,
+a.groups span {
+    color: inherit;
+}
+
+/* жёлтая плитка тёмная и сама по себе, и при явном text-white внутри */
+a.groups.bg-warning,
+a.groups.bg-warning .text-white,
+a.groups.bg-warning.text-white {
+    color: #5b4408 !important;
+}
+
+a.groups:hover,
+a.groups:focus {
+    color: #fff;
+    text-decoration: none;
+    transform: translateY(-2px);
+}
+
+a.groups.bg-warning:hover,
+a.groups.bg-warning:focus {
+    color: #5b4408 !important;
+}
+
+/* унаследованные из AdminLTE фоны, отсутствующие в Bootstrap */
+
+.bg-gray {
+    background-color: #64748b !important;
+    color: #fff !important;
+}
+
+.bg-gray-light {
+    background-color: #e9eef5 !important;
+    color: #333f52 !important;
+}
+
+.text-xl {
+    font-size: 1.6rem;
+}
+
+/* ---------- контейнеры графиков Chart.js (классы из AdminLTE) ---------- */
+/* Без position:relative/overflow:hidden canvas с responsive:true ведёт себя непредсказуемо */
+
+.chart {
+    position: relative;
+    overflow: hidden;
+}
+
+.chart-responsive {
+    position: relative;
+    overflow: hidden;
+}
+
+/* ---------- таблицы: подложка, тень и подсветка строк ---------- */
+
+.table {
+    background-color: #fff;
+    box-shadow: 0 1px 8px rgba(30, 41, 59, .08);
+}
+
+.table tbody tr {
+    transition: background-color .15s ease;
+}
+
+.table tbody tr:hover {
+    background-color: #eaf2fd;
+}
+
+.table-hover tbody tr:hover {
+    background-color: #e2edfb;
+}
+
+/* залипающая первая колонка журналов не должна оставаться белой при подсветке строки */
+.table tbody tr:hover .fix,
+.table tbody tr:hover .col-fixed-1 {
+    background-color: inherit;
+}
+
+/* подсветка всей строки в журналах: полупрозрачная подложка поверх цветных ячеек,
+   поэтому виден весь ряд студента, а не только ячейка под курсором */
+.table tbody td,
+.table tbody th {
+    transition: background-color .12s ease, box-shadow .12s ease !important;
+}
+
+.table tbody tr:hover td,
+.table tbody tr:hover th {
+    box-shadow: inset 0 0 0 1200px rgba(27, 110, 194, .10);
+}
+
+/* легенда круговых диаграмм (класс из AdminLTE) */
+.chart-legend {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-size: .85rem;
+}
+
+    .chart-legend li {
+        margin-bottom: .35rem;
+    }
+
+/* ---------- утилиты ---------- */
+
+.elevation-1 {
+    box-shadow: 0 1px 4px rgba(20, 40, 80, .14) !important;
+}
+
+.elevation-2 {
+    box-shadow: 0 3px 10px rgba(20, 40, 80, .16) !important;
+}
+
+/* ---------- элементы управления ---------- */
+
+.btn {
+    border-radius: 9px;
+    font-weight: 500;
+}
+
+.btn-sm {
+    border-radius: 7px;
+}
+
+.form-control,
+.custom-select {
+    border: 1px solid #dbe3ee;
+    border-radius: 9px;
+    font-size: .95rem;
+}
+
+.form-control:focus,
+.custom-select:focus {
+    border-color: #007acc;
+    box-shadow: 0 0 0 3px rgba(0, 122, 204, .25);
+}
+
+.alert {
+    border: 0;
+    border-radius: 12px;
+}
+
+.badge {
+    border-radius: 7px;
+    padding: .35em .6em;
+}
+
+.modal-content {
+    border: 0;
+    border-radius: 16px;
+    box-shadow: 0 24px 64px rgba(10, 25, 50, .35);
+}
+
+/* ---------- таблицы ---------- */
+
+.table {
+    color: inherit;
+}
+
+.table thead th {
+    border-bottom: 2px solid #dde5f0;
+}
+
+.thead-dark th {
+    background-color: #333f52 !important;
+    border-color: #414f66 !important;
+}
+
+.table-bordered,
+.table-bordered td,
+.table-bordered th {
+    border-color: #e4e9f0;
+}
+
+.table-hover tbody tr:hover {
+    background-color: #f3f7ff;
+}
+
+/* ---------- прокрутка ---------- */
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #c3cddd;
+    border-radius: 8px;
+    border: 2px solid var(--th-bg);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #a9b7cd;
+}
+
+/* ---------- таблицы DataTables ---------- */
+
+.dataTables_wrapper {
+    font-size: .92rem;
+}
+
+    /* верхняя строка: количество записей и поиск */
+    .dataTables_wrapper .dataTables_length,
+    .dataTables_wrapper .dataTables_filter {
+        margin-bottom: .8rem;
+        color: var(--th-muted);
+        font-size: .88rem;
+    }
+
+    .dataTables_wrapper .dataTables_length label,
+    .dataTables_wrapper .dataTables_filter label {
+        font-weight: 500;
+    }
+
+.dataTables_wrapper .dataTables_filter input {
+    border: 1px solid #dbe3ee;
+    border-radius: 999px;
+    padding: .3rem 1rem .3rem 2.1rem;
+    margin-left: .4rem;
+    outline: none;
+    background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2390a0b7' stroke-width='2.5' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><line x1='21' y1='21' x2='16.4' y2='16.4'/></svg>") no-repeat left .75rem center / .95rem;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.dataTables_wrapper .dataTables_length select {
+    border: 1px solid #dbe3ee;
+    border-radius: 9px;
+    padding: .25rem 1.6rem .25rem .55rem;
+    margin: 0 .35rem;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+    background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%2390a0b7' stroke-width='1.6' stroke-linecap='round'/></svg>") no-repeat right .55rem center / .6rem;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.dataTables_wrapper .dataTables_filter input:focus,
+.dataTables_wrapper .dataTables_length select:focus {
+    border-color: #007acc;
+    box-shadow: 0 0 0 3px rgba(0, 122, 204, .25);
+}
+
+.dataTables_wrapper .dataTables_info {
+    margin-top: .8rem;
+    color: var(--th-muted);
+    font-size: .85rem;
+}
+
+/* пустая таблица */
+.dataTables_wrapper td.dataTables_empty {
+    text-align: center;
+    color: var(--th-muted);
+    padding: 1.1rem .75rem !important;
+}
+
+/* ---------- пагинация ---------- */
+
+.dataTables_wrapper .dataTables_paginate {
+    margin-top: .8rem;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button {
+    border-radius: 9px !important;
+    border: 1px solid #e3e9f2 !important;
+    background: #fff !important;
+    padding: .25rem .7rem !important;
+    margin: 0 3px;
+    color: #51606f !important;
+    line-height: 1.4;
+    box-shadow: 0 1px 2px rgba(30, 41, 59, .05);
+    transition: color .15s ease, background-color .15s ease, border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+
+    .dataTables_wrapper .dataTables_paginate .paginate_button:hover:not(.current):not(.disabled) {
+        background: #f2f8fd !important;
+        border-color: rgba(0, 122, 204, .55) !important;
+        color: #007acc !important;
+        transform: translateY(-1px);
+        box-shadow: 0 3px 8px rgba(0, 122, 204, .18);
+    }
+
+    .dataTables_wrapper .dataTables_paginate .paginate_button.current,
+    .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover,
+    .dataTables_wrapper .dataTables_paginate .paginate_button.current:active,
+    .dataTables_wrapper .dataTables_paginate .paginate_button.current:focus {
+        background: #007acc !important;
+        border-color: #007acc !important;
+        color: #fff !important;
+        font-weight: 600;
+        box-shadow: 0 2px 8px rgba(0, 122, 204, .35);
+    }
+
+    .dataTables_wrapper .dataTables_paginate .paginate_button.disabled,
+    .dataTables_wrapper .dataTables_paginate .paginate_button.disabled:hover,
+    .dataTables_wrapper .dataTables_paginate .paginate_button.disabled:active {
+        color: #b6c2d1 !important;
+        border-color: #edf1f6 !important;
+        background: transparent !important;
+        box-shadow: none;
+        transform: none;
+        cursor: default;
+    }
+
+.dataTables_wrapper .dataTables_paginate .ellipsis {
+    color: var(--th-muted);
+    padding: 0 .4rem;
+}
+
+/* ---------- сортировка ---------- */
+
+/* мягкие стрелки по умолчанию, активная — акцентным цветом */
+table.dataTable thead > tr > th.sorting:before,
+table.dataTable thead > tr > th.sorting:after,
+table.dataTable thead > tr > td.sorting:before,
+table.dataTable thead > tr > td.sorting:after {
+    opacity: .3;
+    transition: opacity .15s ease, color .15s ease;
+}
+
+table.dataTable thead > tr > th.sorting_asc:before,
+table.dataTable thead > tr > th.sorting_desc:after,
+table.dataTable thead > tr > td.sorting_asc:before,
+table.dataTable thead > tr > td.sorting_desc:after {
+    opacity: 1;
+    color: #007acc;
+}
+
+/* на тёмных шапках активная стрелка — светло-голубой (VS Code dark accent) */
+table.dataTable thead.thead-dark > tr > th.sorting_asc:before,
+table.dataTable thead.thead-dark > tr > th.sorting_desc:after {
+    color: #6fc9ff;
+}
+
+/* подсветка сортируемой колонки при наведении на заголовок */
+table.dataTable thead > tr > th.sorting:hover,
+table.dataTable thead > tr > th.sorting_asc:hover,
+table.dataTable thead > tr > th.sorting_desc:hover {
+    color: #007acc;
+    cursor: pointer;
+}
+
+table.dataTable thead.thead-dark > tr > th.sorting:hover,
+table.dataTable thead.thead-dark > tr > th.sorting_asc:hover,
+table.dataTable thead.thead-dark > tr > th.sorting_desc:hover {
+    color: #9fdcff;
+}
+
+/* обработка (indeterminate) */
+.dataTables_wrapper .dataTables_processing {
+    color: #007acc;
+    font-weight: 600;
+}
+
+/* ---------- утилиты, пришедшие из AdminLTE ---------- */
+
+.text-bold {
+    font-weight: 700 !important;
+}
+
+/* плотные таблицы (compact используется в десятках представлений) */
+.table.compact th,
+.table.compact td {
+    padding: .35rem .5rem;
+}
+
+/* ---------- ховер-эффекты: единый «фирменный» стиль ---------- */
+/* мягкий подьём + цветная тень + акцент #007acc; рабочие ховеры ячеек журнала не тронуты */
+
+.btn {
+    transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.btn:hover:not(:disabled):not(.disabled) {
+    transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled):not(.disabled) {
+    transform: translateY(0) scale(.98);
+}
+
+.btn-primary:hover:not(:disabled):not(.disabled) {
+    box-shadow: 0 4px 12px rgba(27, 110, 194, .38);
+}
+
+.btn-success:hover:not(:disabled):not(.disabled) {
+    box-shadow: 0 4px 12px rgba(40, 167, 69, .38);
+}
+
+.btn-danger:hover:not(:disabled):not(.disabled) {
+    box-shadow: 0 4px 12px rgba(220, 53, 69, .38);
+}
+
+.btn-warning:hover:not(:disabled):not(.disabled) {
+    box-shadow: 0 4px 12px rgba(243, 196, 11, .45);
+}
+
+.btn-info:hover:not(:disabled):not(.disabled) {
+    box-shadow: 0 4px 12px rgba(23, 162, 184, .38);
+}
+
+.btn-secondary:hover:not(:disabled):not(.disabled) {
+    box-shadow: 0 4px 12px rgba(108, 117, 125, .38);
+}
+
+.btn-outline-light:hover:not(:disabled):not(.disabled) {
+    box-shadow: 0 4px 12px rgba(30, 41, 59, .12);
+}
+
+/* ссылки в таблицах: деликатный акцент вместо подчёркивания */
+a {
+    transition: color .12s ease;
+}
+
+.table td a:not(.btn):hover {
+    color: #007acc !important;
+    text-decoration: none;
+}
+
+/* пункты выпадающих меню: лёгкий сдвиг и подсветка */
+.dropdown-item {
+    transition: background-color .12s ease, color .12s ease, transform .12s ease;
+}
+
+.dropdown-item:hover {
+    background: #eef5fc;
+    color: #007acc;
+    transform: translateX(2px);
+}
+
+/* кликабельные плитки info-box при наведении приподнимаются */
+.info-box {
+    transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.info-box:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(30, 41, 59, .14);
+}
+
+/* заголовки-аккордеоны */
+.card-header[data-toggle="collapse"]:not([class*="bg-"]) {
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+.card-header[data-toggle="collapse"]:not([class*="bg-"]):hover {
+    background: #f4f8fd;
+}
+
+/* элементы list-group (списки в карточках) */
+.list-group-item-action {
+    transition: background-color .12s ease, color .12s ease;
+}
+
+.list-group-item-action:hover {
+    background: #f1f6fc;
+    color: #007acc;
+}
+
+/* поля ввода: подсветка рамки до фокуса */
+.form-control:hover:not(:focus):not(:disabled),
+.custom-select:hover:not(:focus):not(:disabled) {
+    border-color: #b9cbdd;
+}
+
+/* строка таблицы: VS Code-маркер активного рядя слева */
+.table tbody tr:hover > td:first-child,
+.table tbody tr:hover > th:first-child {
+    box-shadow: inset .2rem 0 0 #007acc, inset 0 0 0 1200px rgba(27, 110, 194, .10);
+}

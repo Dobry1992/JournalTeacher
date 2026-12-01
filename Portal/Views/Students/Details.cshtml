@@ -466,15 +466,15 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @if (Model.NegativeMarks != null || Model.NegativeMarks.Any())
+                                    @if (Model.NegativeMarks != null && Model.NegativeMarks.Any())
                                     {
                                         foreach (var mark in Model.NegativeMarks)
                                         {
                                             <tr class="text-center">
                                                 <td>@i</td>
                                                 <td class="text-white bg-danger">@mark.Value</td>
-                                                <td>@mark.Theme.Subject.ShortName</td>
-                                                <td>@mark.Theme.Name</td>
+                                                <td>@(mark.Theme?.Subject?.ShortName)</td>
+                                                <td>@(mark.Theme?.Name)</td>
                                                 <td>@mark.Date.ToShortDateString()</td>
                                             </tr>
                                             i++;
@@ -511,7 +511,7 @@
                                         <tr class="text-center">
                                             <td>@j</td>
                                             <td>@mark.Mark.Value</td>
-                                            <td>@mark.Type.Name</td>
+                                            <td>@(mark.Type?.Name)</td>
                                             <td>@mark.Mark.Date.ToShortDateString()</td>
                                         </tr>
                                         j++;
@@ -532,6 +532,9 @@
 <script>
     $(function () {
         'use strict'
+        // Каждый график в отдельном try/catch: падение одного (нет данных/канваса)
+        // не должно «гасить» остальные графики страницы
+        try {
         var pieChartCanvas = $('#pieChart').get(0).getContext('2d')
         var pieData = {
             labels: [
@@ -563,7 +566,9 @@
             data: pieData,
             options: pieOptions
         })
+        } catch (e) { console.error('График «Диаграмма отметок»:', e) }
 
+        try {
         /* ChartJS*/
         var areaChartData_1 = {
             labels: ['Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август'],
@@ -622,7 +627,9 @@
             data: stackedBarChartData_1,
             options: stackedBarChartOptions_1
         })
+        } catch (e) { console.error('График «Средняя успеваемость по предмету»:', e) }
 
+        try {
         /* ChartJS*/
         var areaChartData = {
             labels: ['Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август'],
@@ -681,8 +688,10 @@
             data: stackedBarChartData,
             options: stackedBarChartOptions
         })
+        } catch (e) { console.error('График «Общая успеваемость»:', e) }
 
 
+        try {
         //---------------------
         //- RADAR CHART -
         //---------------------
@@ -716,24 +725,30 @@
         }
 
         var chartOptions = {
-            plugins: {
-                title: {
-                    display: true,
-                    align: "start",
-                    text: "Comparing Student Performance"
+            responsive: true,
+            // Chart.js 2.9.x: радиальная шказа описывается в options.scale (единственное число),
+            // синтаксис scales.r/plugins из v3+ этой версией библиотеки игнорируется
+            scale: {
+                ticks: {
+                    min: 0,
+                    max: 10,
+                    stepSize: 1,
+                    showLabelBackdrop: false,
+                    fontSize: 10
                 },
-                legend: {
-                    align: "start"
-                }
+                pointLabels: {
+                    fontSize: 12,
+                    fontStyle: 'bold'
+                },
+                gridLines: { color: 'rgba(0, 0, 0, .08)' },
+                angleLines: { color: 'rgba(0, 0, 0, .08)' }
             },
-            scales: {
-                r: {
-                    pointLabels: {
-                        font: {
-                            size: 14
-                        }
-                    }
-                }
+            legend: {
+                position: 'bottom'
+            },
+            tooltips: {
+                mode: 'index',
+                intersect: false
             }
         }
 
@@ -742,11 +757,13 @@
             data: marksData,
             options: chartOptions
         })
+        } catch (e) { console.error('Роза ветров:', e) }
     })
 
     // Оценка посещаемости
     $(function () {
         'use strict'
+        try {
         var pieChartCanvas_1 = $('#attendance').get(0).getContext('2d')
         var pieData_1 = {
             labels: [
@@ -775,6 +792,7 @@
             data: pieData_1,
             options: pieOptions_1
         })
+        } catch (e) { console.error('График «Оценка посещаемости»:', e) }
     })
 </script>
 
