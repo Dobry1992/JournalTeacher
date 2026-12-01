@@ -47,8 +47,14 @@ namespace Portal
 
             var groupIds = groups.Select(g => g.GroupID).ToList();
 
+            // Выпускников (срок обучения в группе истёк) в ведомость не берём
+            var activeGroupIds = groups
+                .Where(g => g.DateExit > DateTime.Now)
+                .Select(g => g.GroupID)
+                .ToList();
+
             var students = await _context.Students
-                .Where(s => groupIds.Contains(s.GroupID))
+                .Where(s => activeGroupIds.Contains(s.GroupID))
                 .ToListAsync();
 
             var journals = await _context.Journals
@@ -83,6 +89,10 @@ namespace Portal
 
             foreach (var group in groups)
             {
+                // Группы, выпустившиеся по срокам, в текущей ведомости не участвуют
+                if (group.DateExit <= DateTime.Now)
+                    continue;
+
                 var groupStudents = studentsByGroup.GetValueOrDefault(group.GroupID) ?? new List<Student>();
                 var groupJournals = journalsByGroup.GetValueOrDefault(group.GroupID) ?? new List<Journal>();
 
@@ -243,9 +253,16 @@ namespace Portal
                 endYear = DateTime.Now.Year;
             }
 
-            // Получаем ВСЕ отметки для института
+            // Действующие учебные группы: выпуски по срокам и их отметки
+            // исключаем из всех расчётов аналитики института
+            var groups = await _context.Groups
+                .Where(g => g.InstituteID == id && g.DateExit > DateTime.Now)
+                .ToListAsync();
+            var activeGroupIds = groups.Select(g => g.GroupID).ToList();
+
+            // Получаем отметки действующих групп института
             var allMarks = await _context.Marks
-                .Where(m => m.InstituteID == id)
+                .Where(m => m.InstituteID == id && activeGroupIds.Contains(m.GroupID))
                 .ToListAsync();
 
             // Фильтруем отметки для рейтинга:
@@ -395,9 +412,11 @@ namespace Portal
             // ========================================
             // СТУДЕНТЫ
             // ========================================
+            // Действующие курсанты: выпускников по срокам (DateExit группы прошёл)
+            // не учитываем в рейтингах, среднем балле и таблицах
             var students = await _context.Students
                 .Include(s => s.Group)
-                .Where(s => s.InstituteID == id && s.Status == true)
+                .Where(s => s.InstituteID == id && s.Status == true && s.Group.DateExit > DateTime.Now)
                 .AsNoTracking()
                 .ToListAsync();
             int studentNumber = students.Count;
@@ -419,13 +438,6 @@ namespace Portal
 
                 studentRaitings.Add(sr);
             }
-
-            // ========================================
-            // ГРУППЫ
-            // ========================================
-            var groups = await _context.Groups
-                .Where(g => g.InstituteID == id && g.DateExit > DateTime.Now)
-                .ToListAsync();
 
             // ========================================
             // СПЕЦИАЛЬНОСТИ
