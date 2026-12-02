@@ -718,7 +718,9 @@ namespace Portal.Controllers
             {
                 return NotFound();
             }
-            ViewData["GroupID"] = new SelectList(_context.Groups, "GroupID", "Name", student.GroupID);
+            // Группа на этой странице только отображается: меняется переводом
+            var editGroup = await _context.Groups.FindAsync(student.GroupID);
+            ViewBag.GroupName = editGroup?.Name;
             return View(student);
         }
 
@@ -731,6 +733,18 @@ namespace Portal.Controllers
             {
                 return NotFound();
             }
+
+            // Учебная группа здесь не редактируется (только переводом):
+            // берём её из БД, чтобы скрытым полем её нельзя было изменить
+            var stored = await _context.Students.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.StudentID == id);
+            if (stored == null)
+            {
+                return NotFound();
+            }
+
+            student.GroupID = stored.GroupID;
+            student.InstituteID = stored.InstituteID;
 
             if (ModelState.IsValid)
             {
@@ -752,7 +766,8 @@ namespace Portal.Controllers
                 }
                 return RedirectToAction(nameof(Index));
             }
-            ViewData["GroupID"] = new SelectList(_context.Groups, "GroupID", "Name", student.GroupID);
+            var currentGroup = await _context.Groups.FindAsync(student.GroupID);
+            ViewBag.GroupName = currentGroup?.Name;
             return View(student);
         }
 

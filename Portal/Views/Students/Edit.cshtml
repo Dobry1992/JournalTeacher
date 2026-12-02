@@ -30,10 +30,11 @@
                                             <input type="hidden" asp-for="StudentID" />
                                             <input type="hidden" asp-for="Status" />
                                             <input type="hidden" asp-for="InstituteID" />
+                                            <input type="hidden" asp-for="GroupID" />
                                             <div class="form-group">
-                                                <label asp-for="GroupID" class="control-label">Группа</label>
-                                                <select asp-for="GroupID" class="form-control" asp-items="ViewBag.GroupID"></select>
-                                                <span asp-validation-for="GroupID" class="text-danger"></span>
+                                                <label class="control-label">Группа</label>
+                                                <input class="form-control bg-light" value="@ViewBag.GroupName" readonly disabled />
+                                                <small class="form-text text-muted">Группа меняется только переводом курсанта в другую группу.</small>
                                             </div>
                                             <div class="form-group">
                                                 <label asp-for="Name" class="control-label">Имя</label>
