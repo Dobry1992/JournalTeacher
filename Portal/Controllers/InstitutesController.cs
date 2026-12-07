@@ -69,13 +69,20 @@ namespace Portal
 
             var studentIds = students.Select(s => s.StudentID).ToList();
 
+            // Курсовые работа/проект в средние баллы по предметам не входят
+            var courseTypeIds = await _context.Types
+                .Where(t => t.Name == "Курсовая работа" || t.Name == "Курсовой проект")
+                .Select(t => t.TypeOfExerciseID)
+                .ToListAsync();
+
             // Загрузка всех оценок как Mark
             // (включая "закрытые" периоды с FlagF != 0 - нужны для среднего
             // балла рядом с итоговой отметкой)
             var marks = await _context.Marks
                 .Where(m =>
                     studentIds.Contains(m.StudentID) &&
-                    subjectIds.Contains(m.SubjectID))
+                    subjectIds.Contains(m.SubjectID) &&
+                    !courseTypeIds.Contains(m.TypeOfExerciseID))
                 .ToListAsync();
 
             // Группировки
@@ -412,6 +419,16 @@ namespace Portal
             // ========================================
             // СТУДЕНТЫ
             // ========================================
+            // Курсовые работа/проект в средний балл не входят
+            var courseTypeIds = new HashSet<int>(await _context.Types
+                .AsNoTracking()
+                .Where(t => t.Name == "Курсовая работа" || t.Name == "Курсовой проект")
+                .Select(t => t.TypeOfExerciseID)
+                .ToListAsync());
+            var marksForRatingClean = marksForRating
+                .Where(m => !courseTypeIds.Contains(m.TypeOfExerciseID))
+                .ToList();
+
             // Действующие курсанты: выпускников по срокам (DateExit группы прошёл)
             // не учитываем в рейтингах, среднем балле и таблицах
             var students = await _context.Students
@@ -427,7 +444,7 @@ namespace Portal
             List<StudentRaiting> studentRaitings = new();
             foreach (var student in students)
             {
-                double? studentRating = _studentAverageMarkService.GetStudentRating(student, marksForRating, typeF?.TypeOfExerciseID);
+                double? studentRating = _studentAverageMarkService.GetStudentRating(student, marksForRatingClean, typeF?.TypeOfExerciseID);
 
                 StudentRaiting sr = new StudentRaiting()
                 {
@@ -455,7 +472,7 @@ namespace Portal
                     .Where(s => s.GroupID == group.GroupID && s.Status == true)
                     .ToList();
 
-                var groupMarks = marksForRating
+                var groupMarks = marksForRatingClean
                     .Where(m => m.GroupID == group.GroupID)
                     .ToList();
 

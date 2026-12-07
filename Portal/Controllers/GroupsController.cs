@@ -525,11 +525,22 @@ namespace Portal
                 ? await _context.Subjects.AsNoTracking().FirstOrDefaultAsync(s => s.SubjectID == subjectID)
                 : null;
 
-            var raitingTimeSubject = BuildMonthlyRating(marks.Where(m => m.SubjectID == subjectID &&
+            // Курсовые работа/проект в средний балл не входят
+            var courseTypeIds = new HashSet<int>(await _context.Types
+                .AsNoTracking()
+                .Where(t => t.Name == "Курсовая работа" || t.Name == "Курсовой проект")
+                .Select(t => t.TypeOfExerciseID)
+                .ToListAsync());
+            var marksForRating = marks
+                .Where(m => !courseTypeIds.Contains(m.TypeOfExerciseID))
+                .ToList();
+
+            var raitingTimeSubject = BuildMonthlyRating(marksForRating.Where(m => m.SubjectID == subjectID &&
                 (!typeIOId.HasValue || m.TypeOfExerciseID != typeIOId.Value)));
 
             var students = group.Students.Where(s => s.Status).ToList();
-            var groupRating = BuildGroupRating(students, marks, typeIOId);
+
+            var groupRating = BuildGroupRating(students, marksForRating, typeIOId);
             var rating = groupRating.Any(g => g.Raiting > 0)
                 ? Math.Round(groupRating.Where(g => g.Raiting > 0).Average(g => g.Raiting), 3, MidpointRounding.AwayFromZero)
                 : 0;

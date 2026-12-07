@@ -185,7 +185,17 @@ namespace Portal.Controllers
             // среднее арифметическое оценок по предметам с правилом сессии;
             // без хотя бы одной числовой "живой" отметки балл равен 0.
             // ========================================
-            double raiting = _studentAverageMarkService.GetStudentRating(student, marks, typeF?.TypeOfExerciseID) ?? 0;
+            // Курсовые работа/проект в средний балл не входят
+            var courseTypeIds = new HashSet<int>
+            {
+                typeKR?.TypeOfExerciseID ?? 0,
+                typeKP?.TypeOfExerciseID ?? 0
+            };
+            var marksForRating = marks
+                .Where(m => !courseTypeIds.Contains(m.TypeOfExerciseID))
+                .ToList();
+
+            double raiting = _studentAverageMarkService.GetStudentRating(student, marksForRating, typeF?.TypeOfExerciseID) ?? 0;
 
             // ========================================
             // УЧЕБНЫЙ ГОД

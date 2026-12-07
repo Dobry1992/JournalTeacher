@@ -391,6 +391,16 @@ namespace Portal.Controllers
                 }
             }
 
+            // Курсовые работа/проект в средний балл не входят
+            var courseTypeIds = new HashSet<int>(await _context.Types
+                .AsNoTracking()
+                .Where(t => t.Name == "Курсовая работа" || t.Name == "Курсовой проект")
+                .Select(t => t.TypeOfExerciseID)
+                .ToListAsync());
+            var marksForRating = marks
+                .Where(m => !courseTypeIds.Contains(m.TypeOfExerciseID))
+                .ToList();
+
             // ========================================
             // КОЛИЧЕСТВО ОБУЧАЮЩИХСЯ
             // ========================================
@@ -407,7 +417,7 @@ namespace Portal.Controllers
             List<StudentRaiting> studentRaitings = new();
             foreach (var student in students)
             {
-                double? studentRating = _studentAverageMarkService.GetStudentRating(student, marks, typeF?.TypeOfExerciseID);
+                double? studentRating = _studentAverageMarkService.GetStudentRating(student, marksForRating, typeF?.TypeOfExerciseID);
                 studentRaitings.Add(new StudentRaiting
                 {
                     Group = student.Group,
@@ -426,7 +436,7 @@ namespace Portal.Controllers
                     .Where(s => s.GroupID == group.GroupID)
                     .ToList();
 
-                var groupMarks = marks
+                var groupMarks = marksForRating
                     .Where(m => m.GroupID == group.GroupID)
                     .ToList();
 
