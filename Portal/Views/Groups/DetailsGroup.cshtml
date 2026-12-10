@@ -105,6 +105,9 @@
                     <div class="card-header border-transparent">
                         <h3 class="card-title">Текущий рейтинг слушателей/курсантов</h3>
                         <div class="card-tools">
+                            <a class="btn btn-tool" asp-controller="Groups" asp-action="ExportGroupRating" asp-route-id="@Model.GroupID" title="Экспорт рейтинга в Excel">
+                                <i class="fas fa-file-excel"></i>
+                            </a>
                             <button type="button" class="btn btn-tool" data-card-widget="collapse">
                                 <i class="fas fa-minus"></i>
                             </button>

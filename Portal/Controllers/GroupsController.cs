@@ -570,6 +570,102 @@ namespace Portal
             return View(group);
         }
 
+        // ============================================================
+        // ЭКСПОРТ ТЕКУЩЕГО РЕЙТИНГА КУРСАНТОВ ГРУППЫ (Excel)
+        // Методика полностью повторяет DetailsGroup
+        // ============================================================
+        [Authorize(Roles = "SuperAdmin, ANB-UMCH, ANB-HEAD, ANB-CI, ANB-ICDA, ANB-IST, User")]
+        public async Task<IActionResult> ExportGroupRating(int id)
+        {
+            var group = await _context.Groups
+                .Include(s => s.Students)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(m => m.GroupID == id);
+
+            if (group == null)
+                return NotFound("Группа не найдена.");
+
+            var typeIORating = await _context.Types.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Name == "Итоговая отметка");
+            int? typeIOId = typeIORating?.TypeOfExerciseID;
+
+            var studyTypeIds = new HashSet<int>(await _context.Types
+                .AsNoTracking()
+                .Where(t => t.Name == "Семинарское занятие"
+                         || t.Name == "Практическое занятие"
+                         || t.Name == "Лабораторное занятие"
+                         || t.Name == "Лекция"
+                         || t.Name == "Контрольное мероприятие"
+                         || t.Name == "Городское практическое занятие")
+                .Select(t => t.TypeOfExerciseID)
+                .ToListAsync());
+
+            var allMarks = await _context.Marks
+                .AsNoTracking()
+                .Where(m => m.GroupID == id)
+                .ToListAsync();
+
+            var (marks, term) = FilterMarksBySemester(allMarks, studyTypeIds, typeIOId);
+
+            // Курсовые работа/проект в средний балл не входят
+            var courseTypeIds = new HashSet<int>(await _context.Types
+                .AsNoTracking()
+                .Where(t => t.Name == "Курсовая работа" || t.Name == "Курсовой проект")
+                .Select(t => t.TypeOfExerciseID)
+                .ToListAsync());
+            var marksForRating = marks
+                .Where(m => !courseTypeIds.Contains(m.TypeOfExerciseID))
+                .ToList();
+
+            var students = group.Students.Where(s => s.Status).ToList();
+            var groupRating = BuildGroupRating(students, marksForRating, typeIOId)
+                .OrderByDescending(s => s.Raiting)
+                .ToList();
+
+            using var workbook = new XLWorkbook();
+            var worksheet = workbook.Worksheets.Add("Рейтинг");
+
+            worksheet.Cell(1, 1).Value = $"Группа {group.Name} — текущий рейтинг слушателей/курсантов, {term}";
+            worksheet.Range(1, 1, 1, 4).Merge();
+            worksheet.Cell(1, 1).Style.Font.Bold = true;
+
+            int col = 1;
+            worksheet.Cell(2, col++).Value = "#";
+            worksheet.Cell(2, col++).Value = "Ф.И.О.";
+            worksheet.Cell(2, col++).Value = "Средний балл";
+            worksheet.Cell(2, col++).Value = "Количество отметок";
+            worksheet.Range(2, 1, 2, 4).Style.Font.Bold = true;
+
+            int row = 3;
+            int studentNumber = 1;
+            foreach (var sr in groupRating)
+            {
+                col = 1;
+                worksheet.Cell(row, col++).Value = studentNumber++;
+                worksheet.Cell(row, col++).Value = $"{sr.Student.LastName} {sr.Student.Name} {sr.Student.Surname}";
+
+                var ratingCell = worksheet.Cell(row, col++);
+                ratingCell.Value = sr.Raiting;
+                ratingCell.Style.NumberFormat.Format = "0.000";
+                ratingCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+                var countCell = worksheet.Cell(row, col++);
+                countCell.Value = sr.NumberOfMark;
+                countCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+                row++;
+            }
+
+            worksheet.Columns().AdjustToContents();
+
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+
+            return File(stream.ToArray(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"Рейтинг_группы_{group.Name}_{DateTime.Now:dd.MM.yyyy}.xlsx");
+        }
+
         private static (List<Mark> marks, string term) FilterMarksBySemester(List<Mark> allMarks, HashSet<int> studyTypeIds, int? typeIOId = null)
         {
             var date = DateTime.Now.AddYears(-1);

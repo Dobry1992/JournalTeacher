@@ -1,5 +1,7 @@
-﻿using System;
+﻿using ClosedXML.Excel;
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -503,15 +505,15 @@ namespace Portal
 
             // ========================================
             // СРЕДНИЙ БАЛЛ ИНСТИТУТА
-            // Среднее арифметическое текущих средних баллов ВСЕХ обучающихся
-            // (а не среднее от средних по группам), чтобы плитка совпадала
-            // с таблицей рейтинга студентов на этой же странице
+            // Среднее арифметическое средних баллов групп института
+            // (методика: СБ института = среднее по группам, а не по курсантам;
+            // группы без оценённых курсантов в расчёт не входят)
             // ========================================
             double instRating = 0;
-            var filterStudentsRatig = studentRaitings.Where(m => m.Raiting > 0).ToList();
-            if (filterStudentsRatig.Any())
+            var scoredGroupsRating = groupsRating.Where(g => g.Raiting > 0).ToList();
+            if (scoredGroupsRating.Any())
             {
-                instRating = Math.Round(filterStudentsRatig.Average(s => s.Raiting.Value), 3, MidpointRounding.AwayFromZero);
+                instRating = Math.Round(scoredGroupsRating.Average(g => g.Raiting), 3, MidpointRounding.AwayFromZero);
             }
 
             // ========================================
@@ -650,6 +652,216 @@ namespace Portal
             ViewBag.Year = yearsStudy;
 
             return View(institute);
+        }
+
+        // ============================================================
+        // ЭКСПОРТ ТЕКУЩЕГО РЕЙТИНГА КУРСАНТОВ ИНСТИТУТА (Excel)
+        // Методика полностью повторяет рейтинг из Details
+        // ============================================================
+        [Authorize(Roles = "SuperAdmin, ANB-UMCH, ANB-HEAD, ANB-CI, ANB-ICDA, ANB-IST, ANB-SFIPKIP, User")]
+        public async Task<IActionResult> ExportInstituteRating(int id)
+        {
+            var institute = await _context.Institutes.AsNoTracking().FirstOrDefaultAsync(i => i.InstituteID == id);
+            if (institute == null)
+                return NotFound();
+
+            var typeSZ = await _context.Types.FirstOrDefaultAsync(t => t.Name == "Семинарское занятие");
+            var typePZ = await _context.Types.FirstOrDefaultAsync(t => t.Name == "Практическое занятие");
+            var typeLZ = await _context.Types.FirstOrDefaultAsync(t => t.Name == "Лабораторное занятие");
+            var typeL = await _context.Types.FirstOrDefaultAsync(t => t.Name == "Лекция");
+            var typeKM = await _context.Types.FirstOrDefaultAsync(t => t.Name == "Контрольное мероприятие");
+            var typeGPZ = await _context.Types.FirstOrDefaultAsync(t => t.Name == "Городское практическое занятие");
+            var typeF = await _context.Types.FirstOrDefaultAsync(t => t.Name == "Итоговая отметка");
+
+            List<Mark> marksForRating = new();
+            string term;
+
+            int startYear;
+            int endYear;
+            if (DateTime.Now.Month >= 9)
+            {
+                startYear = DateTime.Now.Year;
+                endYear = DateTime.Now.Year + 1;
+            }
+            else
+            {
+                startYear = DateTime.Now.Year - 1;
+                endYear = DateTime.Now.Year;
+            }
+
+            var groups = await _context.Groups
+                .Where(g => g.InstituteID == id && g.DateExit > DateTime.Now)
+                .ToListAsync();
+            var activeGroupIds = groups.Select(g => g.GroupID).ToList();
+
+            var allMarks = await _context.Marks
+                .Where(m => m.InstituteID == id && activeGroupIds.Contains(m.GroupID))
+                .ToListAsync();
+
+            var marksForRatingFiltered = allMarks
+                .Where(m => (m.Date.Year >= startYear && m.Date.Year <= endYear) || m.FlagF == 0)
+                .ToList();
+
+            bool StudyType(Mark m) =>
+                m.TypeOfExerciseID == typeKM.TypeOfExerciseID ||
+                m.TypeOfExerciseID == typeGPZ.TypeOfExerciseID ||
+                m.TypeOfExerciseID == typeSZ.TypeOfExerciseID ||
+                m.TypeOfExerciseID == typePZ.TypeOfExerciseID ||
+                m.TypeOfExerciseID == typeLZ.TypeOfExerciseID ||
+                m.TypeOfExerciseID == typeL.TypeOfExerciseID ||
+                m.TypeOfExerciseID == typeF.TypeOfExerciseID;
+
+            if (DateTime.Now.Month >= 9 && DateTime.Now.Month <= 12)
+            {
+                term = "первый семестр";
+
+                var semesterMarks = marksForRatingFiltered
+                    .Where(m => StudyType(m) &&
+                                ((m.Date.Month >= 9 && m.Date.Month <= 12 && m.Date.Year == startYear) ||
+                                 m.FlagF == 0))
+                    .ToList();
+
+                var incompleteMarks = marksForRatingFiltered
+                    .Where(m => m.FlagF == 0 &&
+                                ((m.Date.Month >= 9 && m.Date.Month <= 12 && m.Date.Year == startYear) ||
+                                 m.FlagF == 0))
+                    .ToList();
+
+                var allIds = new HashSet<int>();
+                marksForRating = semesterMarks
+                    .Concat(incompleteMarks)
+                    .Where(m => allIds.Add(m.MarkID))
+                    .ToList();
+            }
+            else if (DateTime.Now.Month == 1)
+            {
+                term = "первый семестр";
+
+                var semesterMarks = marksForRatingFiltered
+                    .Where(m => StudyType(m) &&
+                                (((m.Date.Month == 1 && m.Date.Year == endYear) ||
+                                  (m.Date.Month >= 9 && m.Date.Month <= 12 && m.Date.Year == startYear)) ||
+                                 m.FlagF == 0))
+                    .ToList();
+
+                var incompleteMarks = marksForRatingFiltered
+                    .Where(m => m.FlagF == 0 &&
+                                (((m.Date.Month == 1 && m.Date.Year == endYear) ||
+                                  (m.Date.Month >= 9 && m.Date.Month <= 12 && m.Date.Year == startYear)) ||
+                                 m.FlagF == 0))
+                    .ToList();
+
+                var allIds = new HashSet<int>();
+                marksForRating = semesterMarks
+                    .Concat(incompleteMarks)
+                    .Where(m => allIds.Add(m.MarkID))
+                    .ToList();
+            }
+            else if (DateTime.Now.Month >= 2 && DateTime.Now.Month <= 8)
+            {
+                term = "второй семестр";
+
+                var semesterMarks = marksForRatingFiltered
+                    .Where(m => StudyType(m) &&
+                                ((m.Date.Month >= 2 && m.Date.Month <= 8 && m.Date.Year == endYear) ||
+                                 m.FlagF == 0))
+                    .ToList();
+
+                var incompleteMarks = marksForRatingFiltered
+                    .Where(m => m.FlagF == 0 &&
+                                ((m.Date.Month >= 2 && m.Date.Month <= 8 && m.Date.Year == endYear) ||
+                                 m.FlagF == 0))
+                    .ToList();
+
+                var allIds = new HashSet<int>();
+                marksForRating = semesterMarks
+                    .Concat(incompleteMarks)
+                    .Where(m => allIds.Add(m.MarkID))
+                    .ToList();
+            }
+            else
+            {
+                term = "не определен";
+                marksForRating = new List<Mark>();
+            }
+
+            // Курсовые работа/проект в средний балл не входят
+            var courseTypeIds = new HashSet<int>(await _context.Types
+                .AsNoTracking()
+                .Where(t => t.Name == "Курсовая работа" || t.Name == "Курсовой проект")
+                .Select(t => t.TypeOfExerciseID)
+                .ToListAsync());
+            var marksForRatingClean = marksForRating
+                .Where(m => !courseTypeIds.Contains(m.TypeOfExerciseID))
+                .ToList();
+
+            var students = await _context.Students
+                .Include(s => s.Group)
+                .Where(s => s.InstituteID == id && s.Status == true && s.Group.DateExit > DateTime.Now)
+                .AsNoTracking()
+                .ToListAsync();
+
+            var studentRaitings = new List<StudentRaiting>();
+            foreach (var student in students)
+            {
+                double? studentRating = _studentAverageMarkService.GetStudentRating(student, marksForRatingClean, typeF?.TypeOfExerciseID);
+                studentRaitings.Add(new StudentRaiting()
+                {
+                    Group = student.Group,
+                    Student = student,
+                    Raiting = studentRating ?? 0,
+                });
+            }
+
+            var orderedRaitings = studentRaitings.OrderByDescending(s => s.Raiting).ToList();
+
+            using var workbook = new XLWorkbook();
+            var worksheet = workbook.Worksheets.Add("Рейтинг");
+
+            worksheet.Cell(1, 1).Value = $"{institute.Name} — текущий рейтинг слушателей/курсантов, {term}";
+            worksheet.Range(1, 1, 1, 4).Merge();
+            worksheet.Cell(1, 1).Style.Font.Bold = true;
+
+            int col = 1;
+            worksheet.Cell(2, col++).Value = "#";
+            worksheet.Cell(2, col++).Value = "Ф.И.О.";
+            worksheet.Cell(2, col++).Value = "Средний балл";
+            worksheet.Cell(2, col++).Value = "Группа";
+            worksheet.Range(2, 1, 2, 4).Style.Font.Bold = true;
+
+            int row = 3;
+            int studentNumber = 1;
+            foreach (var sr in orderedRaitings)
+            {
+                col = 1;
+                worksheet.Cell(row, col++).Value = studentNumber++;
+                worksheet.Cell(row, col++).Value = $"{sr.Student.LastName} {sr.Student.Name} {sr.Student.Surname}";
+
+                var ratingCell = worksheet.Cell(row, col++);
+                if (sr.Raiting.HasValue && sr.Raiting.Value > 0)
+                {
+                    ratingCell.Value = sr.Raiting.Value;
+                    ratingCell.Style.NumberFormat.Format = "0.000";
+                }
+                else
+                {
+                    ratingCell.Value = "-";
+                }
+                ratingCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+                worksheet.Cell(row, col++).Value = sr.Group?.Name;
+
+                row++;
+            }
+
+            worksheet.Columns().AdjustToContents();
+
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+
+            return File(stream.ToArray(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"Рейтинг_института_{institute.Name}_{DateTime.Now:dd.MM.yyyy}.xlsx");
         }
 
         // Вспомогательный метод для подсчета среднего балла за месяц
